@@ -25,6 +25,7 @@
   button.primary { background:var(--ink); color:var(--bg); }
   button:active { transform:translateY(1px); }
   button:disabled { opacity:.4; cursor:default; }
+  button.locked { opacity:.4; cursor:default; }
   button:focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
   .keys { color:var(--muted); font-size:clamp(13px,1.9vh,18px); text-align:center; }
   .keys kbd { display:inline-block; min-width:1.8em; padding:1px 7px; margin:0 2px; border-radius:4px; border:1.5px solid var(--muted);
@@ -113,7 +114,7 @@
   body.simple #start { cursor:pointer; }
   body.simple #frameTitle, body.simple #frameChoice, body.simple #startKeys { display:none !important; }
   body.simple #start .date { display:block; font:600 calc(clamp(13px,2.2vh,20px) * var(--dateScale, 1)) var(--sans); letter-spacing:.3em; text-transform:uppercase; color:var(--muted); margin-top:-2vh; }
-  body.simple #tapHint { display:block; margin-top:8vh; font-weight:700; font-size:clamp(22px,4.6vh,44px); letter-spacing:.22em; text-transform:uppercase; animation:blink 1.1s ease-in-out infinite; }
+  body.simple #tapHint { display:block; margin-top:8vh; font-weight:700; font-size:calc(clamp(22px,4.6vh,44px) * var(--tapScale, 1)); letter-spacing:.22em; text-transform:uppercase; animation:blink 1.1s ease-in-out infinite; }
   @keyframes blink { 0%, 100% { opacity:1; } 50% { opacity:.08; } }
   body.simple #shotInfo { font:400 clamp(22px,5vh,46px)/1 var(--serif); letter-spacing:0; padding:10px 24px; }
   body.simple #review { flex-direction:row; gap:clamp(20px,4vw,64px); padding:2.4vh 4vw; }
@@ -158,6 +159,22 @@
   #gMsg { color:var(--muted); }
   #gSave { width:100%; font-size:20px; padding:16px; }
   #gHint { margin:0; color:var(--muted); font-size:14px; line-height:1.5; }
+  /* Custom "Tap to start" position (e.g. over a background that already shows the event details) */
+  body.tapCustom #tapHint { position:absolute; left:var(--tapX, 50%); top:var(--tapY, 80%); transform:translate(-50%, -50%); margin:0; white-space:nowrap; max-width:96vw; }
+  .row input[type=range] { width:100%; accent-color:var(--ink); }
+  .previewBox { display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; margin:4px 0 12px; }
+  #tapPreview, #designPreview { display:block; border:1px solid var(--soft); background:#fff; max-width:100%; }
+  #designPreview { width:150px; height:auto; }
+  /* Print station */
+  #station { justify-content:flex-start; overflow:auto; padding-block:4vh; }
+  .stWrap { width:min(520px,100%); display:flex; flex-direction:column; gap:14px; background:var(--panelBg, transparent); padding:18px; border-radius:12px; }
+  .stTitle { font:400 34px var(--serif); margin:0; }
+  .stState { font-size:18px; font-weight:600; }
+  .stState.ok { color:#1d6b3a; } .stState.bad { color:var(--danger); }
+  #stStart, #stTapPrint { font-size:22px; padding:16px; }
+  .stStats { display:flex; gap:24px; font-size:16px; }
+  #stLast { max-height:40vh; width:auto; align-self:center; border:1px solid var(--soft); background:#fff; }
+  #stLog { margin:0; padding-left:20px; font-size:13px; color:var(--muted); max-height:22vh; overflow:auto; }
   #thanks { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:var(--bg); z-index:8; font:400 clamp(36px,9vh,84px) var(--serif); }
   #thanks.on { display:flex; }
 
@@ -202,6 +219,22 @@
     <p id="fallbackText"></p>
     <button id="startBtn" class="primary">Take photo 1 of 3</button>
     <button id="backBtn" style="background:transparent;color:var(--muted)">← Change frames</button>
+  </div>
+</div>
+
+<!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
+<div id="station" class="screen">
+  <div class="stWrap">
+    <h1 class="stTitle">Print station</h1>
+    <div id="stState" class="stState">Not started</div>
+    <div class="row"><label for="stVia">Printer connection</label>
+      <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
+    <button id="stStart" class="primary">Start</button>
+    <button id="stTapPrint" class="primary" hidden>Print</button>
+    <div class="stStats"><span>Waiting: <b id="stWaiting">0</b></span><span>Printed: <b id="stCount">0</b></span></div>
+    <img id="stLast" alt="" hidden>
+    <ol id="stLog"></ol>
+    <button id="stTest">Print a test receipt</button>
   </div>
 </div>
 
@@ -304,6 +337,21 @@
       <div class="row"><label for="s_tapText">“Tap to start” text</label><input type="text" id="s_tapText"></div>
       <div class="row check"><input type="checkbox" id="s_showLabel"><label for="s_showLabel">Show the top label above the event name</label></div>
       <div class="row check"><input type="checkbox" id="s_showDate"><label for="s_showDate">Show the date on the start screen</label></div>
+      <div class="row check"><input type="checkbox" id="s_showEventName"><label for="s_showEventName">Show the event name on the start screen</label></div>
+      <p class="assetStatus" style="margin:0 0 10px">Using a background photo that already has your event details? Untick the three boxes above so only “Tap to start” shows.</p>
+      <h3>“Tap to start”</h3>
+      <div class="grid2">
+        <div class="row"><label for="s_tapPlace">Position</label>
+          <select id="s_tapPlace"><option value="auto">Under the event text</option><option value="custom">Anywhere — use the sliders</option></select></div>
+        <div class="row"><label for="s_tapSize">Size</label>
+          <select id="s_tapSize"><option value="70">Small</option><option value="100">Normal</option><option value="130">Large</option><option value="170">Extra large</option><option value="220">Huge</option></select></div>
+        <div class="row"><label for="s_tapColor">Colour</label><input type="color" id="s_tapColor"></div>
+      </div>
+      <div id="tapCustomBox">
+        <div class="row"><label for="s_tapX">Left ↔ right</label><input type="range" id="s_tapX" min="0" max="100" step="1"></div>
+        <div class="row"><label for="s_tapY">Top ↕ bottom</label><input type="range" id="s_tapY" min="0" max="100" step="1"></div>
+      </div>
+      <div class="previewBox"><canvas id="tapPreview" width="260" height="146"></canvas><span class="assetStatus">Preview of the start screen</span></div>
       <h3>Background photo &amp; logo</h3>
       <div class="row"><label>Background photo (shown behind every screen)</label>
         <div class="assetRow"><img id="bgThumb" alt="" hidden><button type="button" id="bgPick">Upload photo</button><button type="button" id="bgRemove" hidden>Remove</button><span id="bgStatus" class="assetStatus"></span></div></div>
@@ -328,6 +376,15 @@
       <div class="row check"><input type="checkbox" id="s_designText"><label for="s_designText">Add the event name, date and top label on the design</label></div>
       <div class="grid2"><div class="row"><label for="s_stripTextColor">Text colour on the design</label><input type="color" id="s_stripTextColor"></div></div>
       <div class="row check"><input type="checkbox" id="s_designOnPrint"><label for="s_designOnPrint">Use the design on the printed strip too (printed in black &amp; white)</label></div>
+      <p class="assetStatus" style="margin:0 0 10px">Design already has the event name and date? Untick “Add the event name…” so only the photos are added.</p>
+      <div class="row"><label for="s_designFit">Where the photos go</label>
+        <select id="s_designFit"><option value="template">Same as the template</option><option value="custom">Fit my own design — use the sliders</option></select></div>
+      <div id="fitBox">
+        <div class="row"><label for="s_dTop">Start of the photos (from the top)</label><input type="range" id="s_dTop" min="0" max="70" step="0.5"></div>
+        <div class="row"><label for="s_dSide">Space at the sides</label><input type="range" id="s_dSide" min="0" max="25" step="0.5"></div>
+        <div class="row"><label for="s_dGap">Space between photos</label><input type="range" id="s_dGap" min="0" max="12" step="0.5"></div>
+      </div>
+      <div class="previewBox" id="designPreviewBox"><canvas id="designPreview"></canvas><span class="assetStatus">Preview — grey boxes show where the photos go</span></div>
       <h3>Receipt layout extras</h3>
       <div class="row"><label for="s_tagline">Tagline (receipt layout)</label><input type="text" id="s_tagline"></div>
       <div class="row"><label for="s_footer">Footer</label><input type="text" id="s_footer"></div>
@@ -338,6 +395,7 @@
             <option value="rawbt">Receipt printer via RawBT (Android, auto print)</option>
             <option value="paperang">Paperang / printer app (Save / Share)</option>
             <option value="browser">Printer via Print dialog</option>
+            <option value="station">Print station — a phone next to the printer prints automatically</option>
             <option value="none">No printing — QR only (print later from the sheet)</option>
           </select></div>
         <div class="row"><label for="s_paper">Paper roll</label>
@@ -406,7 +464,7 @@ function run(fn, ...args) {
 }
 function makeMock() {
   let n = 0; const log = {};
-  const st = { shopName:'Receipt Photobooth', eventName:'Worker’s Appreciation', eventDate:'November 28, 2026', layout:'strip3', tagline:'Thank you for coming!', footer:'Tag us @sdsprints', titleFont:'georgia', titleSize:'100', dateSize:'100', textColor:'#141414', bgColor:'#ece3d3', bgDim:'0', startPos:'center', showLabel:'true', showDate:'true', tapText:'Tap to start', logoSize:'100', logoOnStart:'true', logoOnPrint:'false', bgImage:'', logoImage:'', designImage:'', designMode:'behind', designText:'true', designOnPrint:'true', stripTextColor:'#141414',
+  const st = { shopName:'Receipt Photobooth', eventName:'Worker’s Appreciation', eventDate:'November 28, 2026', layout:'strip3', tagline:'Thank you for coming!', footer:'Tag us @sdsprints', titleFont:'georgia', titleSize:'100', dateSize:'100', textColor:'#141414', bgColor:'#ece3d3', bgDim:'0', startPos:'center', showLabel:'true', showDate:'true', tapText:'Tap to start', logoSize:'100', logoOnStart:'true', logoOnPrint:'false', bgImage:'', logoImage:'', designImage:'', designMode:'behind', designText:'true', designOnPrint:'true', stripTextColor:'#141414', showEventName:'true', tapPlace:'auto', tapSize:'100', tapColor:'', tapX:'50', tapY:'80', designFit:'template', dTop:'12', dSide:'6', dGap:'3',
     printer:'paperang', paper:'58', camera:'front', countdown:'3', qrSeconds:'30', dither:'false', mirror:'true', autoPrint:'false',
     saveToDrive:'true', showQR:'true', qrLink:'booth', folderUrl:'', hasPin:false, maxCopies:4 };
   return {
@@ -455,9 +513,11 @@ function show(id) {
 
 /* ---------- Init ---------- */
 const GUEST_ID = new URLSearchParams(location.search).get('photo');
+const STATION = new URLSearchParams(location.search).has('station');
 (async function init() {
   await Promise.resolve();               // let the rest of the script load first
   if (GUEST_ID) { guestInit(); return; } // opened from a QR code: show the download screen, no camera
+  if (STATION) { stationInit(); return; } // phone next to the receipt printer
   // 1) Show the last-used settings instantly (saved on this device), 2) then refresh from Apps Script
   try { const c = localStorage.getItem('boothSettings'); if (c) { S = JSON.parse(c); applySettingsToUI(); document.body.classList.remove('loading'); } } catch (e) {}
   try {
@@ -531,6 +591,12 @@ function applyLook() {
   $('shopTitle').hidden = S.showLabel === 'false';
   $('eventDateLine').hidden = S.showDate === 'false';
   $('tapHint').textContent = S.tapText || 'Tap to start';
+  $('eventTitle').hidden = S.showEventName === 'false';
+  document.body.classList.toggle('tapCustom', S.tapPlace === 'custom');
+  r.setProperty('--tapX', (S.tapX === undefined || S.tapX === '' ? 50 : Number(S.tapX)) + '%');
+  r.setProperty('--tapY', (S.tapY === undefined || S.tapY === '' ? 80 : Number(S.tapY)) + '%');
+  r.setProperty('--tapScale', (Number(S.tapSize) || 100) / 100);
+  $('tapHint').style.color = S.tapColor || '';
   const bgData = assetData(S.bgImage), logoData = assetData(S.logoImage);
   $('bgLayer').style.backgroundImage = bgData ? 'url("' + bgData + '")' : '';
   $('bgDim').style.background = bg;
@@ -750,7 +816,8 @@ async function finish() {
   $('retakeBtn').hidden = false; $('reprintBtn').hidden = true;
   $('reprintBtn').textContent = pm === 'paperang' ? 'Share again' : 'Print 1 more';
   const simple = isStrip4();
-  const qrOnly = pm === 'none';
+  const station = pm === 'station';
+  const qrOnly = pm === 'none' || station;      // no print button on this screen
   $('bigPrint').hidden = !simple || qrOnly; $('bigPrint').textContent = 'Print'; $('bigPrint').disabled = true;
   $('doneBtn').hidden = simple && !qrOnly; shareDone = false;
   if (qrOnly) { $('copyBox').hidden = true; $('dialogPrintBtn').hidden = true; }
@@ -765,6 +832,7 @@ async function finish() {
   const canvas = renderReceipt(shots, S, no);
   const dataUrl = canvas.toDataURL('image/png');
   const wantQR = S.showQR === 'true';
+  const willUpload = wantQR || S.saveToDrive === 'true' || qrOnly;
   const colourPreview = qrOnly || isStrip4();
   const colorUrl = (wantQR || colourPreview) ? renderColorStrip(shots, S, no).toDataURL('image/jpeg', 0.88) : '';
   busy = false;
@@ -778,31 +846,40 @@ async function finish() {
     $('bigPrint').disabled = false; $('retakeBtn').disabled = false; $('doneBtn').disabled = false; $('printBtn').disabled = false;
     $('qrWait').textContent = 'Preparing your download QR…'; $('qrWait').hidden = !wantQR;
     resetIdle(60000);
+    if (willUpload) { lockDone(true, 'Saving…'); clearTimeout(idleTimer); }   // no leaving until the photo is in Drive
     if (pm === 'browser' && S.autoPrint === 'true') setTimeout(dialogPrint, 400);
   }
 
   // Upload: colour strip for the QR download (+ receipt image). Retries on bad internet; never dropped.
-  if (!wantQR && S.saveToDrive !== 'true' && !qrOnly) return;
-  const job = [dataUrl, { receiptNo: no, eventName: S.eventName, shots: shots.length, baseUrl: API_URL, keepReceipt: qrOnly, guestBase: guestBase() }, colorUrl];
-  try {
-    const r = await runRetry('saveStrip', job, 3, 2500);
-    flushPending();
-    if (!live() || !lastStrip || lastStrip.receiptNo !== no) return;     // guest already moved on (photo is saved)
-    $('qrWait').hidden = true;
-    if (wantQR && r.downloadUrl && window.QRCode) {
-      new QRCode($('qr'), { text: r.downloadUrl, width: 400, height: 400, correctLevel: QRCode.CorrectLevel.M });
-      $('qrBox').hidden = false;
-    }
-    $('status').textContent = 'Saved ✓ #' + String(no).padStart(6, '0');
-    if (qrOnly) startQrHold();
-  } catch (e) {
-    pendingUploads.push(job);                     // keep trying in the background
-    if (live()) {
+  if (!willUpload) return;
+  const job = [dataUrl, { receiptNo: no, eventName: S.eventName, shots: shots.length, baseUrl: API_URL, keepReceipt: qrOnly, toStation: station, guestBase: guestBase() }, colorUrl];
+  let r = null;
+  for (let attempt = 0; !r; attempt++) {
+    try { r = await runRetry('saveStrip', job, 3, 2500); }
+    catch (e) {
+      if (job.forced) return;                                        // staff skipped: already queued for background retry
+      if (!live()) { pendingUploads.push(job); return; }             // guest left: keep retrying in the background
       $('qrWait').hidden = true;
-      $('status').textContent = 'No internet right now — the photo will be saved automatically when the connection is back.';
-      if (qrOnly) { $('holdMsg').hidden = false; $('holdMsg').innerHTML = '<b>Weak internet</b>Your photo will upload automatically when the connection is back. Tap Done to continue.'; }
+      $('status').textContent = 'Weak internet — still trying to save the photo…';
+      lockDone(true, 'Waiting for internet…');
+      if (qrOnly) { $('holdMsg').hidden = false; $('holdMsg').innerHTML = '<b>Saving your photo…</b>The internet is weak. Please wait a moment — Done unlocks once it’s saved.'; }
+      currentJob = job;
+      await sleep(8000);
+      if (!live()) { if (!job.forced) pendingUploads.push(job); return; }
     }
   }
+  currentJob = null;
+  flushPending();
+  if (!live() || !lastStrip || lastStrip.receiptNo !== no) return;       // guest already moved on (photo is saved)
+  lockDone(false);
+  $('holdMsg').hidden = true;
+  $('qrWait').hidden = true;
+  if (wantQR && r.downloadUrl && window.QRCode) {
+    new QRCode($('qr'), { text: r.downloadUrl, width: 400, height: 400, correctLevel: QRCode.CorrectLevel.M });
+    $('qrBox').hidden = false;
+  }
+  $('status').textContent = 'Saved ✓ #' + String(no).padStart(6, '0');
+  if (qrOnly) startQrHold(); else resetIdle(60000);
 }
 
 function setCopies(n) {
@@ -901,7 +978,9 @@ function startQrHold() {
   clearInterval(holdTimer);
   const total = Number(S && S.qrSeconds) || QR_HOLD_DEFAULT;
   let left = total;
-  const msg = () => { $('holdMsg').innerHTML = '<b>Thank you!</b> Scan the QR code to download your photo.<br><span>Starting over in ' + left + ' s</span>'; };
+  const first = printerMode() === 'station' ? '<b>Your receipt is printing!</b> Grab it from the printer, and scan the QR code to download your photo.'
+                                             : '<b>Thank you!</b> Scan the QR code to download your photo.';
+  const msg = () => { $('holdMsg').innerHTML = first + '<br><span>Starting over in ' + left + ' s</span>'; };
   $('holdMsg').hidden = false; msg();
   resetIdle((total + 10) * 1000);
   holdTimer = setInterval(() => { left--; if (left <= 0) { clearInterval(holdTimer); goHome(); } else msg(); }, 1000);
@@ -919,9 +998,29 @@ function retake() {
   $('holdMsg').hidden = true; lastStrip = null; show('start'); begin();
 }
 $('retakeBtn').onclick = retake;
-$('doneBtn').onclick = goHome;
+// Done stays greyed out until the photo is saved in Drive. Staff can press and hold it for 3 s to skip waiting
+// (the photo then keeps uploading in the background as long as the page stays open).
+let currentJob = null, holdSkip = null;
+function lockDone(on, label) {
+  const b = $('doneBtn');
+  b.classList.toggle('locked', !!on);
+  b.setAttribute('aria-disabled', on ? 'true' : 'false');
+  b.textContent = on ? (label || 'Saving…') : 'Done';
+}
+$('doneBtn').onclick = () => { if ($('doneBtn').classList.contains('locked')) return; goHome(); };
+$('doneBtn').addEventListener('pointerdown', () => {
+  if (!$('doneBtn').classList.contains('locked')) return;
+  clearTimeout(holdSkip);
+  holdSkip = setTimeout(() => {
+    if (!$('doneBtn').classList.contains('locked')) return;
+    if (currentJob) { currentJob.forced = true; pendingUploads.push(currentJob); currentJob = null; }
+    lockDone(false); goHome();
+  }, 3000);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('doneBtn').addEventListener(ev, () => clearTimeout(holdSkip)));
 
 function goHome() {
+  lockDone(false);
   clearTimeout(idleTimer); clearInterval(holdTimer); holdTimer = null; $('holdMsg').hidden = true; clearInterval(backTimer); backTimer = null; sharePending = false; shareDone = false;
   photos = []; lastStrip = null; printed = false; busy = false;
   $('fallbackBox').hidden = true; $('frameChoice').hidden = false; $('frameTitle').hidden = false; $('startKeys').hidden = false;
@@ -962,7 +1061,7 @@ function onClicker(act) {
     if (act === 'retake') cancelled = true;
   } else if (mode === 'review') {
     if (busy) return;
-    if (printerMode() === 'none') { if (act === 'next') goHome(); else if (act === 'retake') retake(); return; }
+    if (printerMode() === 'none' || printerMode() === 'station') { if (act === 'next') { if (!$('doneBtn').classList.contains('locked')) goHome(); } else if (act === 'retake') retake(); return; }
     if (isStrip4()) { if (act === 'next') $('bigPrint').click(); else if (act === 'retake' && !printed) retake(); return; }
     const pm = printerMode();
     if (printed || pm === 'browser') {
@@ -1027,6 +1126,7 @@ function refocus() { try { window.focus(); document.body.tabIndex = -1; document
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(refocus, 200); });
 
 /* ---------- Receipt rendering (black & white) ---------- */
+function isRawPrinter(s) { const p = s.printer || 'rawbt'; return p === 'rawbt' || p === 'station'; }   // receipt printers: crisp dots
 function receiptWidth(s) {
   if ((s.printer || 'rawbt') === 'paperang') return 576;   // Paperang P2S ≈ 300 dpi
   return s.paper === '80' ? 576 : 384;                       // 203-dpi receipt printers
@@ -1035,7 +1135,7 @@ function renderReceipt(shots, s, no) {
   if (s.layout in STRIP_LAYOUTS && designImg && s.designOnPrint !== 'false') return renderDesigned(shots, s, receiptWidth(s), true);
   if (s.layout in STRIP_LAYOUTS) return renderStrip4(shots, s, no);
   const W = receiptWidth(s);
-  const dither = (s.printer || 'rawbt') === 'rawbt' ? true : s.dither === 'true';
+  const dither = isRawPrinter(s) ? true : s.dither === 'true';
   const M = Math.round(W * 0.04);
   const inner = W - M * 2;
   const k = W / 384;
@@ -1168,7 +1268,7 @@ function eventDateText(s) {
 }
 function renderStrip4(shots, s, no) {
   const W = receiptWidth(s);
-  const dither = (s.printer || 'rawbt') === 'rawbt' ? true : s.dither === 'true';
+  const dither = isRawPrinter(s) ? true : s.dither === 'true';
   const n = STRIP_LAYOUTS[s.layout] || 4, grid = s.layout === 'grid4';
   // Very small margins: the Paperang app / printer already add their own white border
   const M = Math.round(W * 0.015), inner = W - M * 2;
@@ -1263,9 +1363,10 @@ function renderColorStrip(shots, s, no) {
 function spaced(t) { return String(t).split('').join(' '); }
 
 /* ---------- Settings ---------- */
-const BOOL = ['dither', 'mirror', 'autoPrint', 'saveToDrive', 'showQR', 'showLabel', 'showDate', 'logoOnStart', 'logoOnPrint', 'designText', 'designOnPrint'];
+const BOOL = ['dither', 'mirror', 'autoPrint', 'saveToDrive', 'showQR', 'showLabel', 'showDate', 'showEventName', 'logoOnStart', 'logoOnPrint', 'designText', 'designOnPrint'];
 const TXT = ['shopName', 'eventName', 'eventDate', 'layout', 'tagline', 'footer', 'printer', 'paper', 'camera', 'countdown', 'qrSeconds', 'qrLink', 'folderUrl',
-             'titleFont', 'titleSize', 'dateSize', 'startPos', 'textColor', 'bgColor', 'tapText', 'bgDim', 'logoSize', 'designMode', 'stripTextColor'];
+             'titleFont', 'titleSize', 'dateSize', 'startPos', 'textColor', 'bgColor', 'tapText', 'bgDim', 'logoSize', 'designMode', 'stripTextColor',
+             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap'];
 let enteredPin = '';
 
 $('gear').onclick = () => {
@@ -1280,6 +1381,10 @@ $('gear').onclick = () => {
   if (!S.stripTextColor) $('s_stripTextColor').value = '#141414';
   $('bgStatus').textContent = ''; $('logoStatus').textContent = '';
   refreshAssetRows();
+  if (!S.tapColor) $('s_tapColor').value = S.textColor || '#141414';
+  if (!S.tapX) $('s_tapX').value = 50; if (!S.tapY) $('s_tapY').value = 80;
+  if (!S.dTop) $('s_dTop').value = 12; if (!S.dSide) $('s_dSide').value = 6; if (!S.dGap) $('s_dGap').value = 3;
+  designReady.then(refreshPreviews); refreshPreviews();
   BOOL.forEach(k => $('s_' + k).checked = S[k] === 'true');
   $('settings').classList.add('on');
 };
@@ -1337,13 +1442,13 @@ $('assetIn').onchange = async (e) => {
     const data = kind === 'bgImage' || (kind === 'designImage' && !hasTransparency(c)) ? c.toDataURL('image/jpeg', 0.88) : c.toDataURL('image/png');
     S = await run('saveAsset', kind, data, enteredPin);
     storeAsset(S[kind], data);
-    cacheSettings(); pruneAssets(); prepLogo(); applySettingsToUI(); refreshAssetRows();
+    cacheSettings(); pruneAssets(); prepLogo(); applySettingsToUI(); refreshAssetRows(); designReady.then(refreshPreviews); refreshPreviews();
     st.textContent = 'Saved ✓';
   } catch (err) { st.textContent = 'Upload failed: ' + ((err && err.message) || err); }
 };
 async function removeAssetNow(kind) {
   const st = $(ASSET_STATUS[kind]);
-  try { S = await run('removeAsset', kind, enteredPin); cacheSettings(); pruneAssets(); prepLogo(); applySettingsToUI(); refreshAssetRows(); st.textContent = 'Removed'; }
+  try { S = await run('removeAsset', kind, enteredPin); cacheSettings(); pruneAssets(); prepLogo(); applySettingsToUI(); refreshAssetRows(); refreshPreviews(); st.textContent = 'Removed'; }
   catch (err) { st.textContent = 'Couldn’t remove: ' + ((err && err.message) || err); }
 }
 function refreshAssetRows() {
@@ -1393,7 +1498,8 @@ $('gSave').onclick = async () => {
 /* ---------- Custom strip design ----------
    Fixed geometry (fractions of the width) so a design made on the template always lines up:
    header area → photo boxes → footer area. */
-function designGeometry(layout, W) {
+function designGeometry(layout, W, s) {
+  if (s && s.designFit === 'custom' && designImg) return customGeometry(layout, W, s);
   const n = STRIP_LAYOUTS[layout] || 4, grid = layout === 'grid4';
   const m = Math.round(W * 0.06), g = Math.round(W * 0.03), inner = W - 2 * m;
   const head = Math.round(W * 0.32), foot = Math.round(W * 0.14);
@@ -1405,12 +1511,12 @@ function designGeometry(layout, W) {
   return { W, H: photosBottom + foot, head, foot, footTop: photosBottom, slots, m };
 }
 function renderDesigned(shots, s, W, forPrint) {
-  const G = designGeometry(s.layout, W);
+  const G = designGeometry(s.layout, W, s);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = G.H;
   const x = cv.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, G.H);
   const front = s.designMode === 'front';
-  const dither = forPrint && ((s.printer || 'rawbt') === 'rawbt' || s.dither === 'true');
+  const dither = forPrint && (isRawPrinter(s) || s.dither === 'true');
   if (!front && designImg) drawCover(x, designImg, 0, 0, W, G.H);
   G.slots.forEach((b, i) => {
     if (!shots[i]) return;
@@ -1479,6 +1585,208 @@ function downloadTemplate() {
   document.body.appendChild(a); a.click(); a.remove();
   $('tplStatus').textContent = G.W + ' × ' + G.H + ' px — downloaded';
 }
+
+// Photos placed to fit the uploaded design: the strip takes the design's own shape; sliders set where the photos sit
+function customGeometry(layout, W, s) {
+  const n = STRIP_LAYOUTS[layout] || 4, grid = layout === 'grid4';
+  const H = Math.round(W * designImg.naturalHeight / designImg.naturalWidth);
+  const num = (v, d) => (v === undefined || v === '' || isNaN(Number(v))) ? d : Number(v);
+  const m = Math.round(W * num(s.dSide, 6) / 100), g = Math.round(W * num(s.dGap, 3) / 100), inner = W - 2 * m;
+  const top = Math.round(H * num(s.dTop, 12) / 100);
+  const cols = grid ? 2 : 1, rows = grid ? 2 : n;
+  const pw = grid ? Math.round((inner - g) / 2) : inner, ph = grid ? pw : Math.round(inner * 3 / 4);
+  const slots = [];
+  for (let i = 0; i < n; i++) slots.push({ x: m + (i % cols) * (pw + g), y: top + Math.floor(i / cols) * (ph + g), w: pw, h: ph });
+  const photosBottom = top + rows * ph + (rows - 1) * g;
+  return { W, H, head: top, foot: Math.max(0, H - photosBottom), footTop: photosBottom, slots, m };
+}
+
+/* ---------- Live previews inside ⚙︎ ---------- */
+function formSettings() {
+  const o = { ...S };
+  TXT.forEach(k => { if ($('s_' + k)) o[k] = $('s_' + k).value; });
+  BOOL.forEach(k => { if ($('s_' + k)) o[k] = $('s_' + k).checked ? 'true' : 'false'; });
+  return o;
+}
+let bgPreviewImg = null, bgPreviewId = null;
+function drawTapPreview() {
+  const o = formSettings(), c = $('tapPreview');
+  $('tapCustomBox').hidden = o.tapPlace !== 'custom';
+  const w = 260, h = Math.max(120, Math.round(w * innerHeight / innerWidth));
+  c.width = w; c.height = h;
+  const x = c.getContext('2d'), k = w / innerWidth;
+  x.fillStyle = o.bgColor || '#ece3d3'; x.fillRect(0, 0, w, h);
+  const bgData = assetData(S.bgImage);
+  if (bgData && bgPreviewId !== S.bgImage) { bgPreviewId = S.bgImage; bgPreviewImg = new Image(); bgPreviewImg.onload = drawTapPreview; bgPreviewImg.src = bgData; }
+  if (bgData && bgPreviewImg && bgPreviewImg.complete && bgPreviewImg.naturalWidth) {
+    drawCover(x, bgPreviewImg, 0, 0, w, h);
+    x.globalAlpha = (Number(o.bgDim) || 0) / 100; x.fillStyle = o.bgColor; x.fillRect(0, 0, w, h); x.globalAlpha = 1;
+  }
+  const ink = o.textColor || '#141414', F = fontOf(o);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  // Event text (when shown) in the middle, like the real screen
+  let ty = h * 0.42;
+  if (o.showLabel !== 'false') { x.fillStyle = ink; x.font = '600 ' + Math.max(6, 16 * k) + 'px system-ui, sans-serif'; x.fillText((o.shopName || '').toUpperCase(), w / 2, ty - 34 * k * 2); }
+  if (o.showEventName !== 'false') { x.fillStyle = ink; x.font = F.start + ' ' + Math.max(8, 60 * k * (Number(o.titleSize) || 100) / 100) + 'px ' + F.css; x.fillText(o.eventName || '', w / 2, ty); }
+  if (o.showDate !== 'false') { x.fillStyle = mix(ink, o.bgColor || '#ece3d3', 0.42); x.font = '600 ' + Math.max(6, 16 * k) + 'px system-ui, sans-serif'; x.fillText(eventDateText(o).toUpperCase(), w / 2, ty + 40 * k * 2); }
+  // "Tap to start"
+  const tx = o.tapPlace === 'custom' ? w * Number(o.tapX || 50) / 100 : w / 2;
+  const tyy = o.tapPlace === 'custom' ? h * Number(o.tapY || 80) / 100 : ty + 110 * k * 2;
+  x.fillStyle = o.tapColor || ink; x.font = '700 ' + Math.max(7, 34 * k * (Number(o.tapSize) || 100) / 100) + 'px system-ui, sans-serif';
+  x.fillText((o.tapText || 'Tap to start').toUpperCase(), tx, tyy);
+}
+function placeholderShots(n, square) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('canvas'); c.width = 400; c.height = square ? 400 : 300;
+    const x = c.getContext('2d'); x.fillStyle = '#8c8c8c'; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = '#fff'; x.font = '700 90px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(String(i + 1), c.width / 2, c.height / 2);
+    out.push(c);
+  }
+  return out;
+}
+function drawDesignPreview() {
+  const o = formSettings();
+  $('fitBox').hidden = o.designFit !== 'custom';
+  const show = !!designImg && o.layout in STRIP_LAYOUTS;
+  $('designPreviewBox').hidden = !show;
+  if (!show) return;
+  const cv = renderDesigned(placeholderShots(STRIP_LAYOUTS[o.layout] || 4, o.layout === 'grid4'), o, 600, false);
+  const c = $('designPreview'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0);
+}
+function refreshPreviews() { try { drawTapPreview(); } catch (e) {} try { drawDesignPreview(); } catch (e) {} }
+['s_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
+ 's_titleFont', 's_titleSize', 's_textColor', 's_bgColor', 's_bgDim', 's_eventDate',
+ 's_designFit', 's_dTop', 's_dSide', 's_dGap', 's_designMode', 's_designText', 's_stripTextColor', 's_layout']
+  .forEach(id => { const el = $(id); if (el) { el.addEventListener('input', refreshPreviews); el.addEventListener('change', refreshPreviews); } });
+
+/* ---------- Print station: phone next to the receipt printer prints new strips by itself ----------
+   Open the booth link with ?station=1 on the phone. USB cable = no taps at all (Chrome WebUSB).
+   Bluetooth via RawBT = one tap per strip (Chrome only lets a page open RawBT after a tap). */
+let stTimer = null, stDev = null, stEp = null, stRunning = false, stBusy = false, stPrinted = 0, stAudio = null, stPendingTap = null;
+function stSay(t, cls) { const e = $('stState'); e.textContent = t; e.className = 'stState' + (cls ? ' ' + cls : ''); }
+function stLog(t) { const li = document.createElement('li'); li.textContent = new Date().toLocaleTimeString() + ' — ' + t; $('stLog').prepend(li); while ($('stLog').children.length > 40) $('stLog').lastChild.remove(); }
+function stVia() { return $('stVia').value; }
+async function stationInit() {
+  document.body.classList.remove('loading');
+  show('station');
+  try { S = await run('getSettings'); applyLook(); } catch (e) {}
+  try { const v = localStorage.getItem('stationVia'); if (v) $('stVia').value = v; } catch (e) {}
+  if (!navigator.usb) { $('stVia').value = 'rawbt'; $('stVia').querySelector('option[value=usb]').disabled = true; }
+  // Re-connect a USB printer that was allowed before, and start straight away (no tap needed after the first time)
+  if (stVia() === 'usb' && navigator.usb) {
+    try { const ds = await navigator.usb.getDevices(); if (ds.length && await stOpen(ds[0])) stStart(); } catch (e) {}
+  }
+}
+$('stVia') && $('stVia').addEventListener('change', () => { try { localStorage.setItem('stationVia', stVia()); } catch (e) {} });
+async function stOpen(dev) {
+  try {
+    if (!dev.opened) await dev.open();
+    if (dev.configuration === null) await dev.selectConfiguration(1);
+    // Prefer the printer interface (class 7); otherwise any interface with a bulk OUT endpoint
+    const ifs = dev.configuration.interfaces.slice().sort((a, b) => (b.alternate.interfaceClass === 7) - (a.alternate.interfaceClass === 7));
+    for (const itf of ifs) {
+      const ep = itf.alternate.endpoints.find(e => e.direction === 'out' && e.type === 'bulk');
+      if (!ep) continue;
+      try { await dev.claimInterface(itf.interfaceNumber); } catch (e) { continue; }
+      stDev = dev; stEp = ep.endpointNumber;
+      stLog('Printer connected: ' + (dev.productName || 'USB printer'));
+      return true;
+    }
+    stSay('This USB device has no printer connection Chrome can use.', 'bad');
+  } catch (e) { stSay('Couldn’t open the USB printer: ' + (e.message || e), 'bad'); }
+  return false;
+}
+async function stUsbSend(bytes) {
+  for (let i = 0; i < bytes.length; i += 16384) {
+    const r = await stDev.transferOut(stEp, bytes.subarray(i, i + 16384));
+    if (r.status !== 'ok') throw new Error('USB ' + r.status);
+  }
+}
+function stChime() {
+  try {
+    stAudio = stAudio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = stAudio.createOscillator(), g = stAudio.createGain();
+    o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(stAudio.destination);
+    o.start(); o.stop(stAudio.currentTime + 0.25);
+  } catch (e) {}
+}
+$('stStart').onclick = async () => {
+  try { stAudio = stAudio || new (window.AudioContext || window.webkitAudioContext)(); stAudio.resume(); } catch (e) {}
+  if (stVia() === 'usb') {
+    if (!stDev) {
+      try { const d = await navigator.usb.requestDevice({ filters: [] }); if (!(await stOpen(d))) return; }
+      catch (e) { stSay('No printer chosen. Plug the printer in with a USB OTG adapter and tap Start again.', 'bad'); return; }
+    }
+  }
+  stStart();
+};
+function stStart() {
+  if (stRunning) return;
+  stRunning = true; keepAwake();
+  $('stStart').hidden = true;
+  stSay(stVia() === 'usb' ? 'Running — new strips print automatically' : 'Running — tap Print when a strip arrives', 'ok');
+  stLog('Started (' + (stVia() === 'usb' ? 'USB' : 'RawBT') + ')');
+  stLoop();
+  if (!stTimer) stTimer = setInterval(stLoop, 4000);
+}
+async function stLoop() {
+  if (!stRunning || stBusy || stPendingTap) return;
+  stBusy = true;
+  try {
+    const q = await run('getPrintQueue');
+    $('stWaiting').textContent = q.length;
+    for (const job of q) {
+      const bytes = await stPrepare(job);
+      if (!bytes) { await run('markPrinted', job.receiptNo, 'Skipped (image missing)'); continue; }
+      if (stVia() === 'usb') {
+        try { await stUsbSend(bytes); }
+        catch (e) { stSay('Printer problem: ' + (e.message || e) + ' — check cable, paper and power', 'bad'); stLog('Print failed #' + job.receiptNo); break; }
+        await run('markPrinted', job.receiptNo, 'Printed');
+        stPrinted++; $('stCount').textContent = stPrinted; stSay('Running — new strips print automatically', 'ok');
+        stLog('Printed #' + job.receiptNo);
+      } else {
+        stPendingTap = { job, bytes };                 // wait for one tap (RawBT needs it)
+        $('stTapPrint').textContent = 'Print #' + String(job.receiptNo).padStart(6, '0');
+        $('stTapPrint').hidden = false; stChime();
+        break;
+      }
+    }
+  } catch (e) { stSay('Waiting for internet…', 'bad'); }
+  stBusy = false;
+}
+$('stTapPrint').onclick = async () => {
+  if (!stPendingTap) return;
+  const { job, bytes } = stPendingTap;
+  sendToRawBT(bytes);
+  $('stTapPrint').hidden = true; stPendingTap = null;
+  try { await run('markPrinted', job.receiptNo, 'Printed'); } catch (e) {}
+  stPrinted++; $('stCount').textContent = stPrinted; stLog('Printed #' + job.receiptNo + ' (RawBT)');
+  setTimeout(stLoop, 1500);
+};
+async function stPrepare(job) {
+  try {
+    const data = await run('getAsset', job.fileId);
+    if (!data) return null;
+    const img = await loadImage(data);
+    const c = document.createElement('canvas'); c.width = img.naturalWidth - img.naturalWidth % 8; c.height = img.naturalHeight;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
+    $('stLast').src = data; $('stLast').hidden = false;
+    return escposFromCanvas(c, 1);
+  } catch (e) { return null; }
+}
+$('stTest').onclick = async () => {
+  const c = document.createElement('canvas'); c.width = 384; c.height = 160;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 384, 160); x.fillStyle = '#000';
+  x.font = 'bold 30px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('Print station OK', 192, 70);
+  x.font = '20px system-ui, sans-serif'; x.fillText(new Date().toLocaleString(), 192, 110);
+  const bytes = escposFromCanvas(c, 1);
+  if (stVia() === 'usb') {
+    if (!stDev) { try { const d = await navigator.usb.requestDevice({ filters: [] }); if (!(await stOpen(d))) return; } catch (e) { stSay('No printer chosen.', 'bad'); return; } }
+    try { await stUsbSend(bytes); stLog('Test printed'); } catch (e) { stSay('Test failed: ' + (e.message || e), 'bad'); }
+  } else { sendToRawBT(bytes); stLog('Test sent to RawBT'); }
+};
+navigator.usb && navigator.usb.addEventListener('disconnect', e => { if (stDev && e.device === stDev) { stDev = null; stSay('Printer unplugged — plug it back in and tap Start', 'bad'); $('stStart').hidden = false; stRunning = false; } });
 </script>
 </body>
 </html>
