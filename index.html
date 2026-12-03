@@ -225,14 +225,17 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v32</small></h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v33</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
     <button id="stStart" class="primary">Start</button>
     <div class="row" style="margin-top:14px"><label for="stHeat">Printer darkness (heat) — try “Lighter” if prints are too dark</label>
       <select id="stHeat"><option value="">Printer default</option><option value="50">Lighter</option><option value="35">Much lighter</option><option value="110">Darker</option></select></div>
+    <div class="row"><label for="stDots">Dot style — compare with “Reprint last strip”</label>
+      <select id="stDots"><option value="fine">Fine (default)</option><option value="smooth">Smooth pattern</option><option value="classic">Classic (lighter, more contrast)</option></select></div>
     <button id="stTest">Print a test receipt</button>
+    <button id="stReprint">Reprint last strip</button>
     <button id="stTapPrint" class="primary" hidden>Print</button>
     <div class="stStats"><span>Waiting: <b id="stWaiting">0</b></span><span>Printed: <b id="stCount">0</b></span></div>
     <img id="stLast" alt="" hidden>
@@ -308,7 +311,7 @@
 <!-- SETTINGS -->
 <div id="settings">
   <div class="card">
-    <h2>Booth settings <small style="font-size:12px;opacity:.5">v32</small></h2>
+    <h2>Booth settings <small style="font-size:12px;opacity:.5">v33</small></h2>
     <div id="pinGate" class="row" style="display:none">
       <label for="pinIn">PIN</label>
       <input type="password" id="pinIn" inputmode="numeric">
@@ -1087,16 +1090,22 @@ function onClicker(act) {
 
 /* ---------- RawBT / ESC-POS ---------- */
 // Turns the black & white receipt canvas into ESC/POS raster commands (GS v 0), repeated for each copy.
-function escposFromCanvas(cv, n, heat) {
+function escposFromCanvas(cv, n, heat, style) {
   const w = cv.width, h = cv.height, bw = Math.ceil(w / 8);
   const px = cv.getContext('2d').getImageData(0, 0, w, h).data;
-  // Grey photos → fine dots (Floyd–Steinberg). Pure black/white parts (text, lines, ready-made dots) stay exactly as they are.
+  // Grey photos → dots. Pure black/white parts (text, lines, ready-made dots) stay exactly as they are.
+  // 203-dpi printers (P50) have bigger dots than a Paperang (300 dpi), so stray dots show as "grain":
+  // near-white tones become clean paper and near-black tones solid black, so dots only appear where there is real shading.
   const g = new Float32Array(w * h);
   for (let i = 0, j = 0; j < g.length; i += 4, j++) {
-    const v = px[i + 3] < 128 ? 255 : 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-    g[j] = 255 * Math.pow(v / 255, 0.75);                // thermal dots spread on paper: lift greys a little (black and white unchanged)
+    let v = px[i + 3] < 128 ? 1 : (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) / 255;
+    if (v > 0 && v < 1) v = Math.max(0, Math.min(1, (v - 0.08) / 0.8));   // 0.08 → black, 0.88 → white, smooth in between
+    g[j] = v * 255;
   }
-  ditherFS(g, w, h);
+  style = style || 'fine';
+  if (style === 'classic') ditherAtkinson(g, w, h);
+  else if (style === 'smooth') ditherBayer(g, w, h);
+  else ditherFS(g, w, h);
   const BAND = 128;                                      // small bands — cheap printers have small buffers
   const img = [];
   for (let y0 = 0; y0 < h; y0 += BAND) {
@@ -1266,6 +1275,11 @@ function ditherFS(g, w, h) {
       }
     }
   }
+}
+// Ordered 8×8 pattern: even, regular dots (no random speckles)
+const BAYER8 = (() => { let m = [[0]]; while (m.length < 8) { const n = m.length, r = []; for (let y = 0; y < 2 * n; y++) { r.push([]); for (let x = 0; x < 2 * n; x++) r[y].push(4 * m[y % n][x % n] + [[0, 2], [3, 1]][y < n ? 0 : 1][x < n ? 0 : 1]); } m = r; } return m; })();
+function ditherBayer(g, w, h) {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const j = y * w + x; g[j] = g[j] < (BAYER8[y & 7][x & 7] + 0.5) * 4 ? 0 : 255; }
 }
 function ditherAtkinson(g, w, h) {
   for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
@@ -1713,6 +1727,9 @@ function stSay(t, cls) { const e = $('stState'); e.textContent = t; e.className 
 function stLog(t) { const li = document.createElement('li'); li.textContent = new Date().toLocaleTimeString() + ' — ' + t; $('stLog').prepend(li); while ($('stLog').children.length > 40) $('stLog').lastChild.remove(); }
 function stVia() { return $('stVia').value; }
 function stHeat() { return $('stHeat') ? $('stHeat').value : ''; }
+function stDots() { return $('stDots') ? $('stDots').value : 'fine'; }
+$('stDots') && $('stDots').addEventListener('change', () => { try { localStorage.setItem('stationDots', stDots()); } catch (e) {} });
+let stLastCanvas = null;
 $('stHeat') && $('stHeat').addEventListener('change', () => { try { localStorage.setItem('stationHeat', stHeat()); } catch (e) {} });
 async function stationInit() {
   document.body.classList.remove('loading');
@@ -1720,6 +1737,7 @@ async function stationInit() {
   try { S = await run('getSettings'); applyLook(); } catch (e) {}
   try { const v = localStorage.getItem('stationVia'); if (v) $('stVia').value = v; } catch (e) {}
   try { const h = localStorage.getItem('stationHeat'); if (h !== null) $('stHeat').value = h; } catch (e) {}
+  try { const d = localStorage.getItem('stationDots'); if (d) $('stDots').value = d; } catch (e) {}
   if (!navigator.usb) { $('stVia').value = 'rawbt'; $('stVia').querySelector('option[value=usb]').disabled = true; }
   // Re-connect a USB printer that was allowed before, and start straight away (no tap needed after the first time)
   if (stVia() === 'usb' && navigator.usb) {
@@ -1819,8 +1837,9 @@ async function stPrepare(job) {
     const img = await loadImage(data);
     const c = document.createElement('canvas'); c.width = img.naturalWidth - img.naturalWidth % 8; c.height = img.naturalHeight;
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
-    $('stLast').src = data; $('stLast').hidden = false;
-    return escposFromCanvas(c, 1, stHeat());
+    $('stLast').src = data; $('stLast').hidden = false; stLastCanvas = c;
+    try { localStorage.setItem('stationLastStrip', data); } catch (e) {}
+    return escposFromCanvas(c, 1, stHeat(), stDots());
   } catch (e) { return null; }
 }
 $('stTest').onclick = async () => {
@@ -1832,11 +1851,24 @@ $('stTest').onclick = async () => {
   const bx = big.getContext('2d'); bx.fillStyle = '#fff'; bx.fillRect(0, 0, 384, big.height); bx.drawImage(c, 0, 0);
   PRINT_ADJ = adjOf(S); drawPhoto(bx, samplePhoto(), 0, 160, 384, 288, false);       // sample photo with the current brightness
   c.height = big.height; x.drawImage(big, 0, 0);
-  const bytes = escposFromCanvas(c, 1, stHeat());
+  stSendBytes(escposFromCanvas(c, 1, stHeat(), stDots()), 'Test');
+};
+async function stSendBytes(bytes, what) {
   if (stVia() === 'usb') {
     if (!stDev) { try { const d = await navigator.usb.requestDevice({ filters: [] }); if (!(await stOpen(d))) return; } catch (e) { stSay('No printer chosen.', 'bad'); return; } }
-    try { await stUsbSend(bytes); stLog('Test printed'); } catch (e) { stSay('Test failed: ' + (e.message || e), 'bad'); }
-  } else { sendToRawBT(bytes); stLog('Test sent to RawBT'); }
+    try { await stUsbSend(bytes); stLog(what + ' printed'); } catch (e) { stSay(what + ' failed: ' + (e.message || e), 'bad'); }
+  } else { sendToRawBT(bytes); stLog(what + ' sent to RawBT'); }
+}
+$('stReprint').onclick = async () => {
+  let c = stLastCanvas;
+  if (!c) {                                              // after a reload: use the copy kept on this phone
+    let data = null; try { data = localStorage.getItem('stationLastStrip'); } catch (e) {}
+    if (!data) { stSay('No strip printed on this phone yet — take a photo on the iPad first.', 'bad'); return; }
+    const img = await loadImage(data);
+    c = document.createElement('canvas'); c.width = img.naturalWidth - img.naturalWidth % 8; c.height = img.naturalHeight;
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
+  }
+  stSendBytes(escposFromCanvas(c, 1, stHeat(), stDots()), 'Reprint');
 };
 navigator.usb && navigator.usb.addEventListener('disconnect', e => { if (stDev && e.device === stDev) { stDev = null; stSay('Printer unplugged — plug it back in and tap Start', 'bad'); $('stStart').hidden = false; stRunning = false; } });
 
