@@ -225,7 +225,7 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v31</small></h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v32</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
@@ -308,7 +308,7 @@
 <!-- SETTINGS -->
 <div id="settings">
   <div class="card">
-    <h2>Booth settings</h2>
+    <h2>Booth settings <small style="font-size:12px;opacity:.5">v32</small></h2>
     <div id="pinGate" class="row" style="display:none">
       <label for="pinIn">PIN</label>
       <input type="password" id="pinIn" inputmode="numeric">
@@ -1144,7 +1144,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 /* ---------- Receipt rendering (black & white) ---------- */
 // Station mode saves the smooth grey photo (best for Drive, sheet and QR); the S9 turns it into dots when printing.
-function dotsOnBooth(s) { return (s.printer || 'rawbt') === 'rawbt' || s.dither === 'true'; }
+function dotsOnBooth(s) { const p = s.printer || 'rawbt'; if (p === 'station' || p === 'none') return false; return p === 'rawbt' || s.dither === 'true'; }
 function isRawPrinter(s) { const p = s.printer || 'rawbt'; return p === 'rawbt' || p === 'station'; }   // receipt printers: crisp dots
 function receiptWidth(s) {
   if ((s.printer || 'rawbt') === 'paperang') return 576;   // Paperang P2S ≈ 300 dpi
