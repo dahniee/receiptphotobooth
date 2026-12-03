@@ -225,18 +225,18 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station</h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v29</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
     <button id="stStart" class="primary">Start</button>
+    <div class="row" style="margin-top:14px"><label for="stHeat">Printer darkness (heat) — try “Lighter” if prints are too dark</label>
+      <select id="stHeat"><option value="">Printer default</option><option value="50">Lighter</option><option value="35">Much lighter</option><option value="110">Darker</option></select></div>
+    <button id="stTest">Print a test receipt</button>
     <button id="stTapPrint" class="primary" hidden>Print</button>
     <div class="stStats"><span>Waiting: <b id="stWaiting">0</b></span><span>Printed: <b id="stCount">0</b></span></div>
     <img id="stLast" alt="" hidden>
     <ol id="stLog"></ol>
-    <div class="row"><label for="stHeat">Printer darkness (heat) — try “Lighter” if prints are too dark</label>
-      <select id="stHeat"><option value="">Printer default</option><option value="50">Lighter</option><option value="35">Much lighter</option><option value="110">Darker</option></select></div>
-    <button id="stTest">Print a test receipt</button>
   </div>
 </div>
 
@@ -1239,8 +1239,26 @@ let PRINT_ADJ = { b: 0, c: 0 };
 function adjOf(s) { return { b: Number(s && s.printBright) || 0, c: Number(s && s.printContrast) || 0 }; }
 function applyAdj(v, a) {
   if (!a || (!a.b && !a.c)) return v;
-  if (a.b > 0) v = 1 - (1 - v) * (1 - a.b / 100); else if (a.b < 0) v = v * (1 + a.b / 100);   // lift / deepen tones
-  return (v - 0.5) * (1 + a.c / 100) + 0.5;
+  // Brightness as a curve: lifts shadows and mid-tones but never pushes light areas to blank white
+  if (a.b) v = Math.pow(Math.max(0, v), a.b > 0 ? 1 / (1 + a.b / 80) : 1 - a.b / 80);
+  if (a.c) { const k = 1 + a.c / 100; v = (v - 0.5) * k + 0.5; }
+  return v;
+}
+// Floyd–Steinberg (serpentine): keeps detail in light areas, unlike Atkinson which drops them to white
+function ditherFS(g, w, h) {
+  for (let yy = 0; yy < h; yy++) {
+    const ltr = yy % 2 === 0;
+    for (let k = 0; k < w; k++) {
+      const xx = ltr ? k : w - 1 - k, j = yy * w + xx, o = g[j], nv = o < 128 ? 0 : 255, e = o - nv, d = ltr ? 1 : -1;
+      g[j] = nv;
+      if (xx + d >= 0 && xx + d < w) g[j + d] += e * 7 / 16;
+      if (yy + 1 < h) {
+        if (xx - d >= 0 && xx - d < w) g[j + w - d] += e * 3 / 16;
+        g[j + w] += e * 5 / 16;
+        if (xx + d >= 0 && xx + d < w) g[j + w + d] += e * 1 / 16;
+      }
+    }
+  }
 }
 function drawPhoto(ctx, src, dx, dy, w, h, dither) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -1249,26 +1267,21 @@ function drawPhoto(ctx, src, dx, dy, w, h, dither) {
   drawCover(x, src, 0, 0, w, h);
   const im = x.getImageData(0, 0, w, h), p = im.data;
   const g = new Float32Array(w * h);
-  let lo = 255, hi = 0;
-  for (let i = 0, j = 0; i < p.length; i += 4, j++) { const v = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; g[j] = v; if (v < lo) lo = v; if (v > hi) hi = v; }
-  const range = Math.max(1, hi - lo);
+  // Auto-levels from the 1%–99% tones (one bright window or lamp no longer washes out the whole photo)
+  const hist = new Uint32Array(256);
+  for (let i = 0, j = 0; i < p.length; i += 4, j++) { const v = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]; g[j] = v; hist[v | 0]++; }
+  let lo = 0, hi = 255, acc = 0; const cut = g.length * 0.01;
+  for (let t = 0; t < 256; t++) { acc += hist[t]; if (acc > cut) { lo = t; break; } }
+  acc = 0; for (let t = 255; t >= 0; t--) { acc += hist[t]; if (acc > cut) { hi = t; break; } }
+  const range = Math.max(24, hi - lo);
   for (let j = 0; j < g.length; j++) {
-    let v = (g[j] - lo) / range;
-    v = Math.pow(v, 0.9);
-    v = (v - 0.5) * 1.15 + 0.5;
+    let v = Math.max(0, Math.min(1, (g[j] - lo) / range));
     v = applyAdj(v, PRINT_ADJ);                          // ⚙︎ print brightness / contrast
-    g[j] = Math.max(0, Math.min(1, v)) * 255;
+    v = Math.max(0, Math.min(1, v));
+    if (dither) v = 0.92 * v;                            // keep a light dot texture in the brightest parts instead of blank paper
+    g[j] = v * 255;
   }
-  if (dither) {                                          // Atkinson dithering
-    for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
-      const j = yy * w + xx, old = g[j], nv = old < 128 ? 0 : 255, err = (old - nv) / 8;
-      g[j] = nv;
-      if (xx + 1 < w) g[j + 1] += err;
-      if (xx + 2 < w) g[j + 2] += err;
-      if (yy + 1 < h) { if (xx > 0) g[j + w - 1] += err; g[j + w] += err; if (xx + 1 < w) g[j + w + 1] += err; }
-      if (yy + 2 < h) g[j + 2 * w] += err;
-    }
-  }
+  if (dither) ditherFS(g, w, h);
   for (let i = 0, j = 0; i < p.length; i += 4, j++) { const v = g[j] < 0 ? 0 : g[j] > 255 ? 255 : g[j]; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255; }
   x.putImageData(im, 0, 0);
   ctx.drawImage(c, dx, dy);
@@ -1572,12 +1585,7 @@ function toPrintTones(cv, dither, adj) {
   const w = cv.width, h = cv.height, x = cv.getContext('2d'), im = x.getImageData(0, 0, w, h), p = im.data, g = new Float32Array(w * h);
   for (let i = 0, j = 0; i < p.length; i += 4, j++) g[j] = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
   if (adj && (adj.b || adj.c)) for (let j = 0; j < g.length; j++) g[j] = Math.max(0, Math.min(1, applyAdj(g[j] / 255, adj))) * 255;
-  if (dither) for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
-    const j = yy * w + xx, o = g[j], nv = o < 128 ? 0 : 255, e = (o - nv) / 8; g[j] = nv;
-    if (xx + 1 < w) g[j + 1] += e; if (xx + 2 < w) g[j + 2] += e;
-    if (yy + 1 < h) { if (xx > 0) g[j + w - 1] += e; g[j + w] += e; if (xx + 1 < w) g[j + w + 1] += e; }
-    if (yy + 2 < h) g[j + 2 * w] += e;
-  }
+  if (dither) ditherFS(g, w, h);
   for (let i = 0, j = 0; i < p.length; i += 4, j++) { const v = g[j] < 0 ? 0 : g[j] > 255 ? 255 : g[j]; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255; }
   x.putImageData(im, 0, 0);
 }
