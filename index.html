@@ -225,7 +225,7 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v30</small></h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v31</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
@@ -1090,6 +1090,13 @@ function onClicker(act) {
 function escposFromCanvas(cv, n, heat) {
   const w = cv.width, h = cv.height, bw = Math.ceil(w / 8);
   const px = cv.getContext('2d').getImageData(0, 0, w, h).data;
+  // Grey photos → fine dots (Floyd–Steinberg). Pure black/white parts (text, lines, ready-made dots) stay exactly as they are.
+  const g = new Float32Array(w * h);
+  for (let i = 0, j = 0; j < g.length; i += 4, j++) {
+    const v = px[i + 3] < 128 ? 255 : 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+    g[j] = 255 * Math.pow(v / 255, 0.75);                // thermal dots spread on paper: lift greys a little (black and white unchanged)
+  }
+  ditherFS(g, w, h);
   const BAND = 128;                                      // small bands — cheap printers have small buffers
   const img = [];
   for (let y0 = 0; y0 < h; y0 += BAND) {
@@ -1101,9 +1108,7 @@ function escposFromCanvas(cv, n, heat) {
         for (let b = 0; b < 8; b++) {
           const x = bx * 8 + b;
           if (x < w) {
-            const i = (y * w + x) * 4;
-            const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-            if (lum < 128) byte |= 0x80 >> b;
+            if (g[y * w + x] < 128) byte |= 0x80 >> b;
           }
         }
         img.push(byte);
@@ -1138,6 +1143,8 @@ function refocus() { try { window.focus(); document.body.tabIndex = -1; document
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(refocus, 200); });
 
 /* ---------- Receipt rendering (black & white) ---------- */
+// Station mode saves the smooth grey photo (best for Drive, sheet and QR); the S9 turns it into dots when printing.
+function dotsOnBooth(s) { return (s.printer || 'rawbt') === 'rawbt' || s.dither === 'true'; }
 function isRawPrinter(s) { const p = s.printer || 'rawbt'; return p === 'rawbt' || p === 'station'; }   // receipt printers: crisp dots
 function receiptWidth(s) {
   if ((s.printer || 'rawbt') === 'paperang') return 576;   // Paperang P2S ≈ 300 dpi
@@ -1148,7 +1155,7 @@ function renderReceipt(shots, s, no) {
   if (s.layout in STRIP_LAYOUTS && designImg && s.designOnPrint !== 'false') return renderDesigned(shots, s, receiptWidth(s), true);
   if (s.layout in STRIP_LAYOUTS) return renderStrip4(shots, s, no);
   const W = receiptWidth(s);
-  const dither = isRawPrinter(s) ? true : s.dither === 'true';
+  const dither = dotsOnBooth(s);
   const M = Math.round(W * 0.04);
   const inner = W - M * 2;
   const k = W / 384;
@@ -1245,6 +1252,21 @@ function applyAdj(v, a) {
   if (a.c) v = (v - 0.5) * (1 + a.c / 100) + 0.5;
   return v;
 }
+function ditherFS(g, w, h) {
+  for (let yy = 0; yy < h; yy++) {
+    const ltr = yy % 2 === 0, d = ltr ? 1 : -1;
+    for (let k = 0; k < w; k++) {
+      const xx = ltr ? k : w - 1 - k, j = yy * w + xx, o = g[j], nv = o < 128 ? 0 : 255, e = o - nv;
+      g[j] = nv; if (!e) continue;
+      if (xx + d >= 0 && xx + d < w) g[j + d] += e * 7 / 16;
+      if (yy + 1 < h) {
+        if (xx - d >= 0 && xx - d < w) g[j + w - d] += e * 3 / 16;
+        g[j + w] += e * 5 / 16;
+        if (xx + d >= 0 && xx + d < w) g[j + w + d] += e / 16;
+      }
+    }
+  }
+}
 function ditherAtkinson(g, w, h) {
   for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
     const j = yy * w + xx, o = g[j], nv = o < 128 ? 0 : 255, e = (o - nv) / 8; g[j] = nv;
@@ -1292,7 +1314,7 @@ function eventDateText(s) {
 }
 function renderStrip4(shots, s, no) {
   const W = receiptWidth(s);
-  const dither = isRawPrinter(s) ? true : s.dither === 'true';
+  const dither = dotsOnBooth(s);
   const n = STRIP_LAYOUTS[s.layout] || 4, grid = s.layout === 'grid4';
   // Very small margins: the Paperang app / printer already add their own white border
   const M = Math.round(W * 0.015), inner = W - M * 2;
@@ -1542,7 +1564,7 @@ function renderDesigned(shots, s, W, forPrint) {
   const x = cv.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, G.H);
   const front = s.designMode === 'front';
-  const dither = forPrint && (isRawPrinter(s) || s.dither === 'true');
+  const dither = forPrint && dotsOnBooth(s);
   if (!front && designImg) drawCover(x, designImg, 0, 0, W, G.H);
   G.slots.forEach((b, i) => {
     if (!shots[i]) return;
@@ -1808,7 +1830,7 @@ $('stTest').onclick = async () => {
   x.font = '20px system-ui, sans-serif'; x.fillText(new Date().toLocaleString(), 192, 110);
   const big = document.createElement('canvas'); big.width = 384; big.height = 160 + 300;
   const bx = big.getContext('2d'); bx.fillStyle = '#fff'; bx.fillRect(0, 0, 384, big.height); bx.drawImage(c, 0, 0);
-  PRINT_ADJ = adjOf(S); drawPhoto(bx, samplePhoto(), 0, 160, 384, 288, true);       // sample photo with the current brightness
+  PRINT_ADJ = adjOf(S); drawPhoto(bx, samplePhoto(), 0, 160, 384, 288, false);       // sample photo with the current brightness
   c.height = big.height; x.drawImage(big, 0, 0);
   const bytes = escposFromCanvas(c, 1, stHeat());
   if (stVia() === 'usb') {
