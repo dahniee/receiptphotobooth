@@ -234,6 +234,8 @@
     <div class="stStats"><span>Waiting: <b id="stWaiting">0</b></span><span>Printed: <b id="stCount">0</b></span></div>
     <img id="stLast" alt="" hidden>
     <ol id="stLog"></ol>
+    <div class="row"><label for="stHeat">Printer darkness (heat) — try “Lighter” if prints are too dark</label>
+      <select id="stHeat"><option value="">Printer default</option><option value="50">Lighter</option><option value="35">Much lighter</option><option value="110">Darker</option></select></div>
     <button id="stTest">Print a test receipt</button>
   </div>
 </div>
@@ -410,6 +412,13 @@
       <div class="row check"><input type="checkbox" id="s_mirror"><label for="s_mirror">Mirror the live preview (selfie view)</label></div>
       <div class="row check"><input type="checkbox" id="s_dither"><label for="s_dither">Dot look (Paperang / Print-dialog modes only; RawBT always uses dots)</label></div>
       <div class="row check"><input type="checkbox" id="s_autoPrint"><label for="s_autoPrint">Open print dialog automatically (Print-dialog mode only)</label></div>
+      <h3>Print brightness</h3>
+      <p class="assetStatus" style="margin:0 0 10px">Prints too dark? Move Brightness to the right. Thermal printers print darker than the screen, so start around +25 and do a test print.</p>
+      <div class="grid2">
+        <div class="row"><label for="s_printBright">Brightness <b id="pbVal"></b></label><input type="range" id="s_printBright" min="-50" max="70" step="5"></div>
+        <div class="row"><label for="s_printContrast">Contrast <b id="pcVal"></b></label><input type="range" id="s_printContrast" min="-50" max="50" step="5"></div>
+      </div>
+      <div class="previewBox"><canvas id="printPreview" width="240" height="180"></canvas><span class="assetStatus">How a photo will print<br>(uses the last photo taken)</span></div>
       <h3>Saving &amp; download</h3>
       <div class="row check"><input type="checkbox" id="s_showQR"><label for="s_showQR">Show QR so guests can download the colour photo</label></div>
       <div class="row"><label for="s_qrLink">The QR code opens</label>
@@ -797,6 +806,7 @@ setInterval(flushPending, 30000);
 
 async function finish() {
   const shots = photos.slice();                    // keep this group's photos even if someone taps Retake/Done meanwhile
+  if (shots[0]) lastShotForPreview = shots[0];
   const session = ++sessionId;
   if (!shots.length) { busy = false; goHome(); return; }
   show('review');
@@ -1077,7 +1087,7 @@ function onClicker(act) {
 
 /* ---------- RawBT / ESC-POS ---------- */
 // Turns the black & white receipt canvas into ESC/POS raster commands (GS v 0), repeated for each copy.
-function escposFromCanvas(cv, n) {
+function escposFromCanvas(cv, n, heat) {
   const w = cv.width, h = cv.height, bw = Math.ceil(w / 8);
   const px = cv.getContext('2d').getImageData(0, 0, w, h).data;
   const BAND = 128;                                      // small bands — cheap printers have small buffers
@@ -1103,9 +1113,11 @@ function escposFromCanvas(cv, n) {
   // ESC d 4 — feed 4 lines so it clears the tear bar · GS V B 0 — cut (ignored by printers without a cutter)
   const tail = [0x1b, 0x64, 0x04, 0x1d, 0x56, 0x42, 0x00];
   const one = img.length + tail.length;
-  const out = new Uint8Array(2 + n * one);
-  out[0] = 0x1b; out[1] = 0x40;                          // ESC @ — reset printer
-  for (let c = 0; c < n; c++) { out.set(img, 2 + c * one); out.set(tail, 2 + c * one + img.length); }
+  // ESC 7 n1 n2 n3 — heating dots / heat time / interval: less heat = lighter print (supported by most 58 mm POS printers)
+  const head = heat ? [0x1b, 0x40, 0x1b, 0x37, 7, Math.max(3, Math.min(255, Number(heat))), 2] : [0x1b, 0x40];
+  const out = new Uint8Array(head.length + n * one);
+  out.set(head, 0);
+  for (let c = 0; c < n; c++) { out.set(img, head.length + c * one); out.set(tail, head.length + c * one + img.length); }
   return out;
 }
 function toBase64(bytes) {
@@ -1132,6 +1144,7 @@ function receiptWidth(s) {
   return s.paper === '80' ? 576 : 384;                       // 203-dpi receipt printers
 }
 function renderReceipt(shots, s, no) {
+  PRINT_ADJ = adjOf(s);
   if (s.layout in STRIP_LAYOUTS && designImg && s.designOnPrint !== 'false') return renderDesigned(shots, s, receiptWidth(s), true);
   if (s.layout in STRIP_LAYOUTS) return renderStrip4(shots, s, no);
   const W = receiptWidth(s);
@@ -1221,6 +1234,14 @@ function drawCover(ctx, src, dx, dy, w, h) {
   let sw = sw0, sh = sw0 / r; if (sh > sh0) { sh = sh0; sw = sh0 * r; }
   ctx.drawImage(src, (sw0 - sw) / 2, (sh0 - sh) / 2, sw, sh, dx, dy, w, h);
 }
+// Print brightness / contrast (⚙︎). Thermal dots spread a little on paper, so lighter usually looks clearer.
+let PRINT_ADJ = { b: 0, c: 0 };
+function adjOf(s) { return { b: Number(s && s.printBright) || 0, c: Number(s && s.printContrast) || 0 }; }
+function applyAdj(v, a) {
+  if (!a || (!a.b && !a.c)) return v;
+  if (a.b > 0) v = 1 - (1 - v) * (1 - a.b / 100); else if (a.b < 0) v = v * (1 + a.b / 100);   // lift / deepen tones
+  return (v - 0.5) * (1 + a.c / 100) + 0.5;
+}
 function drawPhoto(ctx, src, dx, dy, w, h, dither) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d');
@@ -1235,6 +1256,7 @@ function drawPhoto(ctx, src, dx, dy, w, h, dither) {
     let v = (g[j] - lo) / range;
     v = Math.pow(v, 0.9);
     v = (v - 0.5) * 1.15 + 0.5;
+    v = applyAdj(v, PRINT_ADJ);                          // ⚙︎ print brightness / contrast
     g[j] = Math.max(0, Math.min(1, v)) * 255;
   }
   if (dither) {                                          // Atkinson dithering
@@ -1366,7 +1388,7 @@ function spaced(t) { return String(t).split('').join(' '); }
 const BOOL = ['dither', 'mirror', 'autoPrint', 'saveToDrive', 'showQR', 'showLabel', 'showDate', 'showEventName', 'logoOnStart', 'logoOnPrint', 'designText', 'designOnPrint'];
 const TXT = ['shopName', 'eventName', 'eventDate', 'layout', 'tagline', 'footer', 'printer', 'paper', 'camera', 'countdown', 'qrSeconds', 'qrLink', 'folderUrl',
              'titleFont', 'titleSize', 'dateSize', 'startPos', 'textColor', 'bgColor', 'tapText', 'bgDim', 'logoSize', 'designMode', 'stripTextColor',
-             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap'];
+             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap', 'printBright', 'printContrast'];
 let enteredPin = '';
 
 $('gear').onclick = () => {
@@ -1384,6 +1406,8 @@ $('gear').onclick = () => {
   if (!S.tapColor) $('s_tapColor').value = S.textColor || '#141414';
   if (!S.tapX) $('s_tapX').value = 50; if (!S.tapY) $('s_tapY').value = 80;
   if (!S.dTop) $('s_dTop').value = 12; if (!S.dSide) $('s_dSide').value = 6; if (!S.dGap) $('s_dGap').value = 3;
+  if (S.printBright === undefined || S.printBright === '') $('s_printBright').value = 0;
+  if (S.printContrast === undefined || S.printContrast === '') $('s_printContrast').value = 0;
   designReady.then(refreshPreviews); refreshPreviews();
   BOOL.forEach(k => $('s_' + k).checked = S[k] === 'true');
   $('settings').classList.add('on');
@@ -1520,7 +1544,8 @@ function renderDesigned(shots, s, W, forPrint) {
   if (!front && designImg) drawCover(x, designImg, 0, 0, W, G.H);
   G.slots.forEach((b, i) => {
     if (!shots[i]) return;
-    if (forPrint) drawPhoto(x, shots[i], b.x, b.y, b.w, b.h, false); else drawCover(x, shots[i], b.x, b.y, b.w, b.h);
+    if (forPrint) { const keep = PRINT_ADJ; PRINT_ADJ = { b: 0, c: 0 }; drawPhoto(x, shots[i], b.x, b.y, b.w, b.h, false); PRINT_ADJ = keep; }
+    else drawCover(x, shots[i], b.x, b.y, b.w, b.h);
   });
   if (front && designImg) drawCover(x, designImg, 0, 0, W, G.H);
   if (s.designText !== 'false') {
@@ -1539,13 +1564,14 @@ function renderDesigned(shots, s, W, forPrint) {
     x.font = '700 ' + dSize + 'px ' + sans; y += dSize * 1.4;
     x.fillText(eventDateText(s).toUpperCase(), W / 2, y);
   }
-  if (forPrint) toPrintTones(cv, dither);
+  if (forPrint) toPrintTones(cv, dither, adjOf(s));
   return cv;
 }
 // Printed version: grey tones (Paperang / Print dialog) or crisp dots for receipt printers (RawBT)
-function toPrintTones(cv, dither) {
+function toPrintTones(cv, dither, adj) {
   const w = cv.width, h = cv.height, x = cv.getContext('2d'), im = x.getImageData(0, 0, w, h), p = im.data, g = new Float32Array(w * h);
   for (let i = 0, j = 0; i < p.length; i += 4, j++) g[j] = 0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2];
+  if (adj && (adj.b || adj.c)) for (let j = 0; j < g.length; j++) g[j] = Math.max(0, Math.min(1, applyAdj(g[j] / 255, adj))) * 255;
   if (dither) for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
     const j = yy * w + xx, o = g[j], nv = o < 128 ? 0 : 255, e = (o - nv) / 8; g[j] = nv;
     if (xx + 1 < w) g[j + 1] += e; if (xx + 2 < w) g[j + 2] += e;
@@ -1654,8 +1680,8 @@ function drawDesignPreview() {
   const cv = renderDesigned(placeholderShots(STRIP_LAYOUTS[o.layout] || 4, o.layout === 'grid4'), o, 600, false);
   const c = $('designPreview'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0);
 }
-function refreshPreviews() { try { drawTapPreview(); } catch (e) {} try { drawDesignPreview(); } catch (e) {} }
-['s_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
+function refreshPreviews() { try { drawTapPreview(); } catch (e) {} try { drawDesignPreview(); } catch (e) {} try { drawPrintPreview(); } catch (e) {} }
+['s_printBright', 's_printContrast', 's_printer', 's_dither', 's_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
  's_titleFont', 's_titleSize', 's_textColor', 's_bgColor', 's_bgDim', 's_eventDate',
  's_designFit', 's_dTop', 's_dSide', 's_dGap', 's_designMode', 's_designText', 's_stripTextColor', 's_layout']
   .forEach(id => { const el = $(id); if (el) { el.addEventListener('input', refreshPreviews); el.addEventListener('change', refreshPreviews); } });
@@ -1667,11 +1693,14 @@ let stTimer = null, stDev = null, stEp = null, stRunning = false, stBusy = false
 function stSay(t, cls) { const e = $('stState'); e.textContent = t; e.className = 'stState' + (cls ? ' ' + cls : ''); }
 function stLog(t) { const li = document.createElement('li'); li.textContent = new Date().toLocaleTimeString() + ' — ' + t; $('stLog').prepend(li); while ($('stLog').children.length > 40) $('stLog').lastChild.remove(); }
 function stVia() { return $('stVia').value; }
+function stHeat() { return $('stHeat') ? $('stHeat').value : ''; }
+$('stHeat') && $('stHeat').addEventListener('change', () => { try { localStorage.setItem('stationHeat', stHeat()); } catch (e) {} });
 async function stationInit() {
   document.body.classList.remove('loading');
   show('station');
   try { S = await run('getSettings'); applyLook(); } catch (e) {}
   try { const v = localStorage.getItem('stationVia'); if (v) $('stVia').value = v; } catch (e) {}
+  try { const h = localStorage.getItem('stationHeat'); if (h !== null) $('stHeat').value = h; } catch (e) {}
   if (!navigator.usb) { $('stVia').value = 'rawbt'; $('stVia').querySelector('option[value=usb]').disabled = true; }
   // Re-connect a USB printer that was allowed before, and start straight away (no tap needed after the first time)
   if (stVia() === 'usb' && navigator.usb) {
@@ -1772,7 +1801,7 @@ async function stPrepare(job) {
     const c = document.createElement('canvas'); c.width = img.naturalWidth - img.naturalWidth % 8; c.height = img.naturalHeight;
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
     $('stLast').src = data; $('stLast').hidden = false;
-    return escposFromCanvas(c, 1);
+    return escposFromCanvas(c, 1, stHeat());
   } catch (e) { return null; }
 }
 $('stTest').onclick = async () => {
@@ -1780,13 +1809,42 @@ $('stTest').onclick = async () => {
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 384, 160); x.fillStyle = '#000';
   x.font = 'bold 30px system-ui, sans-serif'; x.textAlign = 'center'; x.fillText('Print station OK', 192, 70);
   x.font = '20px system-ui, sans-serif'; x.fillText(new Date().toLocaleString(), 192, 110);
-  const bytes = escposFromCanvas(c, 1);
+  const big = document.createElement('canvas'); big.width = 384; big.height = 160 + 300;
+  const bx = big.getContext('2d'); bx.fillStyle = '#fff'; bx.fillRect(0, 0, 384, big.height); bx.drawImage(c, 0, 0);
+  PRINT_ADJ = adjOf(S); drawPhoto(bx, samplePhoto(), 0, 160, 384, 288, true);       // sample photo with the current brightness
+  c.height = big.height; x.drawImage(big, 0, 0);
+  const bytes = escposFromCanvas(c, 1, stHeat());
   if (stVia() === 'usb') {
     if (!stDev) { try { const d = await navigator.usb.requestDevice({ filters: [] }); if (!(await stOpen(d))) return; } catch (e) { stSay('No printer chosen.', 'bad'); return; } }
     try { await stUsbSend(bytes); stLog('Test printed'); } catch (e) { stSay('Test failed: ' + (e.message || e), 'bad'); }
   } else { sendToRawBT(bytes); stLog('Test sent to RawBT'); }
 };
 navigator.usb && navigator.usb.addEventListener('disconnect', e => { if (stDev && e.device === stDev) { stDev = null; stSay('Printer unplugged — plug it back in and tap Start', 'bad'); $('stStart').hidden = false; stRunning = false; } });
+
+// Preview of how a photo prints (the last photo taken, otherwise a sample)
+let lastShotForPreview = null;
+function samplePhoto() {
+  const c = document.createElement('canvas'); c.width = 400; c.height = 300; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, '#7a96b8'); g.addColorStop(1, '#d8c6a6'); x.fillStyle = g; x.fillRect(0, 0, 400, 300);
+  [[140, '#c98a55', '#2a1d16'], [260, '#e3b07a', '#3b2a20']].forEach(([cx, sk, h]) => {
+    x.fillStyle = '#5a5a5a'; x.beginPath(); x.ellipse(cx, 300, 70, 70, 0, Math.PI, 0); x.fill();
+    x.fillStyle = h; x.beginPath(); x.arc(cx, 140, 50, Math.PI, 0); x.fill();
+    x.fillStyle = sk; x.beginPath(); x.ellipse(cx, 150, 42, 50, 0, 0, 7); x.fill();
+    x.fillStyle = '#222'; x.beginPath(); x.arc(cx - 15, 145, 4, 0, 7); x.arc(cx + 15, 145, 4, 0, 7); x.fill();
+  });
+  return c;
+}
+function drawPrintPreview() {
+  const o = formSettings();
+  $('pbVal').textContent = (Number(o.printBright) > 0 ? '+' : '') + (Number(o.printBright) || 0);
+  $('pcVal').textContent = (Number(o.printContrast) > 0 ? '+' : '') + (Number(o.printContrast) || 0);
+  const src = lastShotForPreview || samplePhoto();
+  const c = $('printPreview'), x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  const keep = PRINT_ADJ; PRINT_ADJ = adjOf(o);
+  drawPhoto(x, src, 0, 0, c.width, c.height, isRawPrinter(o) || o.dither === 'true');
+  PRINT_ADJ = keep;
+}
 </script>
 </body>
 </html>
