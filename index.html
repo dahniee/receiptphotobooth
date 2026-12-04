@@ -174,7 +174,14 @@
   #stStart, #stTapPrint { font-size:22px; padding:16px; }
   .stStats { display:flex; gap:24px; font-size:16px; }
   #stLast { max-height:40vh; width:auto; align-self:center; border:1px solid var(--soft); background:#fff; }
-  .stAdj { margin-top:14px; }
+  .stAdj { margin-top:14px; border:1px solid var(--soft); border-radius:10px; padding:0 14px; background:rgba(255,255,255,.35); }
+  .stAdj[open] { padding-bottom:14px; }
+  .stAdj summary { cursor:pointer; list-style:none; padding:14px 0; font-weight:600; display:flex; flex-direction:column; gap:2px; }
+  .stAdj summary::-webkit-details-marker { display:none; }
+  .stAdj summary span::after { content:' ▸'; }
+  .stAdj[open] summary span::after { content:' ▾'; }
+  .stAdj summary small { font-weight:400; opacity:.7; }
+  #stAdjDone { margin-top:12px; }
   .stAdj input[type=range] { width:100%; height:34px; }
   .stAdj .link { background:none; border:none; padding:4px 0; text-decoration:underline; font-size:14px; min-height:0; width:auto; }
   .stPrevLabel { font-size:13px; opacity:.7; margin:8px 0 4px; }
@@ -230,19 +237,21 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v37</small></h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v38</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
     <button id="stStart" class="primary">Start</button>
-    <div class="stAdj">
+    <details class="stAdj" id="stAdjBox">
+      <summary><span>Print look</span> <small id="stAdjSum">Brightness 50 · Contrast 50 · Smoothness 0</small></summary>
       <div class="row"><label for="stBright">Brightness <b id="stBrightVal">50</b></label><input type="range" id="stBright" min="0" max="100" step="1" value="50"></div>
       <div class="row"><label for="stContrast">Contrast <b id="stContrastVal">50</b></label><input type="range" id="stContrast" min="0" max="100" step="1" value="50"></div>
       <div class="row"><label for="stSmooth">Smoothness <b id="stSmoothVal">0</b> <small style="opacity:.6">(0 = sharpest · 100 = smoothest)</small></label><input type="range" id="stSmooth" min="0" max="100" step="1" value="0"></div>
       <button id="stAdjReset" type="button" class="link">Reset (50 / 50 / 0)</button>
       <div class="stPrevLabel">Preview — exactly the dots that will print</div>
       <canvas id="stPreview" width="384" height="300"></canvas>
-    </div>
+      <button id="stAdjDone" type="button">Done</button>
+    </details>
     <div class="row"><label for="stDots">Dot style — compare with “Reprint last strip”</label>
       <select id="stDots"><option value="fine">Fine (default)</option><option value="smooth">Smooth pattern</option><option value="classic">Classic (lighter, more contrast)</option></select></div>
     <button id="stTest">Print a test receipt</button>
@@ -321,7 +330,7 @@
 <!-- SETTINGS -->
 <div id="settings">
   <div class="card">
-    <h2>Booth settings <small style="font-size:12px;opacity:.5">v37</small></h2>
+    <h2>Booth settings <small style="font-size:12px;opacity:.5">v38</small></h2>
     <div id="pinGate" class="row" style="display:none">
       <label for="pinIn">PIN</label>
       <input type="password" id="pinIn" inputmode="numeric">
@@ -1817,8 +1826,14 @@ function stRenderPreview() {
   for (let j = 0, i = 0; j < g.length; j++, i += 4) { const v = g[j] < 128 ? 0 : 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
   x.putImageData(im, 0, 0);
 }
-function stAdjChanged() {
+function stAdjSummary() {
   $('stBrightVal').textContent = $('stBright').value; $('stContrastVal').textContent = $('stContrast').value; $('stSmoothVal').textContent = $('stSmooth').value;
+  $('stAdjSum').textContent = 'Brightness ' + $('stBright').value + ' · Contrast ' + $('stContrast').value + ' · Smoothness ' + $('stSmooth').value;
+}
+$('stAdjDone') && ($('stAdjDone').onclick = () => { $('stAdjBox').open = false; $('stAdjBox').scrollIntoView({ block: 'nearest' }); });
+$('stAdjBox') && $('stAdjBox').addEventListener('toggle', () => { if ($('stAdjBox').open) stRenderPreview(); });
+function stAdjChanged() {
+  stAdjSummary();
   try { localStorage.setItem('stationBright', $('stBright').value); localStorage.setItem('stationContrast', $('stContrast').value); localStorage.setItem('stationSmooth', $('stSmooth').value); } catch (e) {}
   clearTimeout(stPrevTimer); stPrevTimer = setTimeout(stRenderPreview, 60);
 }
@@ -1840,7 +1855,7 @@ async function stationInit() {
     if (b !== null) $('stBright').value = b; if (c !== null) $('stContrast').value = c;
     const m = localStorage.getItem('stationSmooth'); if (m !== null) $('stSmooth').value = m;
   } catch (e) {}
-  $('stBrightVal').textContent = $('stBright').value; $('stContrastVal').textContent = $('stContrast').value; $('stSmoothVal').textContent = $('stSmooth').value;
+  stAdjSummary();
   try { await stLoadSavedStrip(); } catch (e) {}
   stRenderPreview();
   if (!navigator.usb) { $('stVia').value = 'rawbt'; $('stVia').querySelector('option[value=usb]').disabled = true; }
