@@ -237,7 +237,7 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v40</small></h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v42</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
@@ -330,7 +330,7 @@
 <!-- SETTINGS -->
 <div id="settings">
   <div class="card">
-    <h2>Booth settings <small style="font-size:12px;opacity:.5">v40</small></h2>
+    <h2>Booth settings <small style="font-size:12px;opacity:.5">v42</small></h2>
     <div id="pinGate" class="row" style="display:none">
       <label for="pinIn">PIN</label>
       <input type="password" id="pinIn" inputmode="numeric">
@@ -1882,10 +1882,29 @@ $('stAdjReset') && ($('stAdjReset').onclick = () => { $('stBright').value = 50; 
 function stDots() { return $('stDots') ? $('stDots').value : 'fine'; }
 $('stDots') && $('stDots').addEventListener('change', () => { try { localStorage.setItem('stationDots', stDots()); } catch (e) {} stRenderPreview(); });
 let stLastCanvas = null;
+// Station follows the booth's theme (colours, fonts, background): loaded at start and re-checked every minute
+let stThemeKey = '';
+async function stSyncTheme() {
+  try {
+    const ns = await run('getSettings');
+    const key = JSON.stringify(ns);
+    if (key === stThemeKey) return;
+    stThemeKey = key; S = ns;
+    try { localStorage.setItem('boothSettings', key); } catch (e) {}
+    applyLook(); Promise.resolve(ensureFonts()).catch(() => {});
+    for (const id of [S.screenBgImage, S.bgImage]) {          // only the screen backgrounds — designs aren't needed here
+      if (id && !assetData(id)) { try { const d = await run('getAsset', id); if (d) storeAsset(id, d); } catch (e) {} }
+    }
+    applyBg();
+  } catch (e) {}
+}
 async function stationInit() {
   document.body.classList.remove('loading');
+  try { const c = localStorage.getItem('boothSettings'); if (c) { S = JSON.parse(c); applyLook(); } } catch (e) {}   // last theme instantly
   show('station');
-  try { S = await run('getSettings'); applyLook(); } catch (e) {}
+  await stSyncTheme();
+  setInterval(stSyncTheme, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) stSyncTheme(); });
   try { const v = localStorage.getItem('stationVia'); if (v) $('stVia').value = v; } catch (e) {}
   try { const d = localStorage.getItem('stationDots'); if (d) $('stDots').value = d; } catch (e) {}
   try {
@@ -1896,13 +1915,36 @@ async function stationInit() {
   stAdjSummary();
   try { await stLoadSavedStrip(); } catch (e) {}
   stRenderPreview();
-  if (!navigator.usb) { $('stVia').value = 'rawbt'; $('stVia').querySelector('option[value=usb]').disabled = true; }
+  if (!navigator.usb || stUsbBlockedReason()) { const why = stUsbBlockedReason(); $('stVia').value = 'rawbt'; $('stVia').querySelector('option[value=usb]').disabled = true; if (why) stLog(why); }
   // Re-connect a USB printer that was allowed before, and start straight away (no tap needed after the first time)
   if (stVia() === 'usb' && navigator.usb) {
     try { const ds = await navigator.usb.getDevices(); if (ds.length && await stOpen(ds[0])) stStart(); } catch (e) {}
   }
 }
 $('stVia') && $('stVia').addEventListener('change', () => { try { localStorage.setItem('stationVia', stVia()); } catch (e) {} });
+// Ask Chrome for the USB printer, and say clearly why it failed
+function stUsbBlockedReason() {
+  if (!navigator.usb) return /SamsungBrowser/i.test(navigator.userAgent)
+    ? 'Samsung Internet can’t use USB printers. Open this page in Google Chrome.'
+    : 'This browser can’t use USB printers. Open this page in Google Chrome (Android).';
+  if (window.top !== window.self) return 'USB is blocked inside the Apps Script page. Open the GitHub link (…github.io/receiptphotobooth/?station=1) in Chrome.';
+  if (!window.isSecureContext) return 'USB needs a secure (https) link. Open the GitHub link in Chrome.';
+  return '';
+}
+async function stPickUsb() {
+  const why = stUsbBlockedReason();
+  if (why) { stSay(why, 'bad'); return false; }
+  try {
+    const d = await navigator.usb.requestDevice({ filters: [] });
+    return await stOpen(d);
+  } catch (e) {
+    const n = (e && e.name) || '';
+    if (n === 'NotFoundError') stSay('No printer picked. If the list was empty, the phone can’t see the printer: check it’s switched on, use the printer’s USB cable + an OTG adapter, unplug and plug back in, then tap Start again.', 'bad');
+    else if (n === 'SecurityError') stSay('USB was blocked (' + (e.message || 'security') + '). Open the GitHub link directly in Chrome, not inside another app.', 'bad');
+    else stSay('USB problem: ' + (e.message || n || e), 'bad');
+    return false;
+  }
+}
 async function stOpen(dev) {
   try {
     if (!dev.opened) await dev.open();
@@ -1939,8 +1981,7 @@ $('stStart').onclick = async () => {
   try { stAudio = stAudio || new (window.AudioContext || window.webkitAudioContext)(); stAudio.resume(); } catch (e) {}
   if (stVia() === 'usb') {
     if (!stDev) {
-      try { const d = await navigator.usb.requestDevice({ filters: [] }); if (!(await stOpen(d))) return; }
-      catch (e) { stSay('No printer chosen. Plug the printer in with a USB OTG adapter and tap Start again.', 'bad'); return; }
+      if (!(await stPickUsb())) return;
     }
   }
   stStart();
@@ -2014,7 +2055,7 @@ $('stTest').onclick = async () => {
 };
 async function stSendBytes(bytes, what) {
   if (stVia() === 'usb') {
-    if (!stDev) { try { const d = await navigator.usb.requestDevice({ filters: [] }); if (!(await stOpen(d))) return; } catch (e) { stSay('No printer chosen.', 'bad'); return; } }
+    if (!stDev && !(await stPickUsb())) return;
     try { await stUsbSend(bytes); stLog(what + ' printed'); } catch (e) { stSay(what + ' failed: ' + (e.message || e), 'bad'); }
   } else { sendToRawBT(bytes); stLog(what + ' sent to RawBT'); }
 }
