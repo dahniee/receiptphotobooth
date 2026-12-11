@@ -165,6 +165,7 @@
   .previewBox { display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; margin:4px 0 12px; }
   #tapPreview, #designPreview, #pdesignPreview { display:block; border:1px solid var(--soft); background:#fff; max-width:100%; }
   #designPreview, #pdesignPreview { width:150px; height:auto; }
+  .stripPreviews { display:flex; gap:16px; flex-wrap:wrap; align-items:flex-start; }
   /* Print station */
   #station { justify-content:flex-start; overflow:auto; padding-block:4vh; }
   .stWrap { width:min(520px,100%); display:flex; flex-direction:column; gap:14px; background:var(--panelBg, transparent); padding:18px; border-radius:12px; }
@@ -237,7 +238,7 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v42</small></h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v44</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
@@ -247,7 +248,9 @@
       <div class="row"><label for="stBright">Brightness <b id="stBrightVal">50</b></label><input type="range" id="stBright" min="0" max="100" step="1" value="50"></div>
       <div class="row"><label for="stContrast">Contrast <b id="stContrastVal">50</b></label><input type="range" id="stContrast" min="0" max="100" step="1" value="50"></div>
       <div class="row"><label for="stSmooth">Smoothness <b id="stSmoothVal">0</b> <small style="opacity:.6">(0 = sharpest · 100 = smoothest)</small></label><input type="range" id="stSmooth" min="0" max="100" step="1" value="0"></div>
-      <button id="stAdjReset" type="button" class="link">Reset (50 / 50 / 0)</button>
+      <div class="row"><label for="stPadTop">Space above the strip <b id="stPadTopVal">0</b> mm</label><input type="range" id="stPadTop" min="0" max="30" step="1" value="0"></div>
+      <div class="row"><label for="stPadBot">Space below the strip <b id="stPadBotVal">0</b> mm</label><input type="range" id="stPadBot" min="0" max="30" step="1" value="0"></div>
+      <button id="stAdjReset" type="button" class="link">Reset (50 / 50 / 0, no extra space)</button>
       <div class="stPrevLabel">Preview — exactly the dots that will print</div>
       <canvas id="stPreview" width="384" height="300"></canvas>
       <button id="stAdjDone" type="button">Done</button>
@@ -330,7 +333,7 @@
 <!-- SETTINGS -->
 <div id="settings">
   <div class="card">
-    <h2>Booth settings <small style="font-size:12px;opacity:.5">v42</small></h2>
+    <h2>Booth settings <small style="font-size:12px;opacity:.5">v44</small></h2>
     <div id="pinGate" class="row" style="display:none">
       <label for="pinIn">PIN</label>
       <input type="password" id="pinIn" inputmode="numeric">
@@ -391,7 +394,19 @@
           <select id="s_logoSize"><option value="60">Small</option><option value="80">Medium</option><option value="100">Normal</option><option value="130">Large</option><option value="170">Extra large</option></select></div>
       </div>
       <div class="row check"><input type="checkbox" id="s_logoOnStart"><label for="s_logoOnStart">Show the logo on the start screen</label></div>
-      <div class="row check"><input type="checkbox" id="s_logoOnPrint"><label for="s_logoOnPrint">Print the logo at the top of the strip</label></div>
+      <div class="row check"><input type="checkbox" id="s_logoOnPrint"><label for="s_logoOnPrint">Show the logo at the top of the photo strip (printed and colour copy)</label></div>
+      <h3>Photo strip size &amp; preview</h3>
+      <div class="grid2">
+        <div class="row"><label for="s_headSpace">Space at the top (logo &amp; event name)</label>
+          <select id="s_headSpace"><option value="100">Normal</option><option value="130">More</option><option value="160">Much more</option><option value="200">Extra</option><option value="250">Maximum</option></select></div>
+        <div class="row"><label for="s_footSpace">Space at the bottom</label>
+          <select id="s_footSpace"><option value="100">Normal</option><option value="130">More</option><option value="160">Much more</option><option value="200">Extra</option><option value="250">Maximum</option></select></div>
+      </div>
+      <p class="assetStatus" style="margin:0 0 10px">Using your own design? Download the template again after changing these, so your design matches the new size.</p>
+      <div class="stripPreviews">
+        <div class="previewBox" id="designPreviewBox"><canvas id="designPreview"></canvas><span class="assetStatus">Colour / digital copy</span></div>
+        <div class="previewBox" id="pdesignPreviewBox"><canvas id="pdesignPreview"></canvas><span class="assetStatus">Printed receipt<br>(the S9 turns it into dots)</span></div>
+      </div>
       <h3>Photo strip design</h3>
       <p class="assetStatus" style="margin:0 0 10px">Make your own strip design (e.g. in Canva) on the template, then upload it. Works with the photo-strip and square layouts.</p>
       <div class="row"><label>Template for the current layout</label>
@@ -414,8 +429,6 @@
         <div class="row"><label for="s_dSide">Space at the sides</label><input type="range" id="s_dSide" min="0" max="25" step="0.5"></div>
         <div class="row"><label for="s_dGap">Space between photos</label><input type="range" id="s_dGap" min="0" max="12" step="0.5"></div>
       </div>
-      <div class="previewBox" id="designPreviewBox"><canvas id="designPreview"></canvas><span class="assetStatus">Colour / digital copy — grey boxes show where the photos go</span></div>
-      <div class="previewBox" id="pdesignPreviewBox" hidden><canvas id="pdesignPreview"></canvas><span class="assetStatus">Printed receipt</span></div>
       <h3>Receipt layout extras</h3>
       <div class="row"><label for="s_tagline">Tagline (receipt layout)</label><input type="text" id="s_tagline"></div>
       <div class="row"><label for="s_footer">Footer</label><input type="text" id="s_footer"></div>
@@ -1457,19 +1470,23 @@ function renderStrip4(shots, s, no) {
   const logoTop = y; if (useLogo) y += logoH + Math.round(W * 0.03);
   const titleTop = y; y += lines.length * lh;
   const dateY = y + Math.round(dateSize * 1.15); y = dateY + Math.round(dateSize * 0.75);
-  const photoTop = y; y += rows * ph + (rows - 1) * G;
-  const footY = y + Math.round(smallSize * 1.45);
-  const H = footY + Math.round(smallSize * 0.45);
+  // ⚙︎ "Space at the top / bottom": grow the header / footer and keep their content centred
+  const headExtra = Math.round(y * (spaceOf(s, 'headSpace') - 1));
+  const hs = Math.round(headExtra / 2);
+  const photoTop = y + headExtra; y = photoTop + rows * ph + (rows - 1) * G;
+  const footNat = Math.round(smallSize * 1.9), footExtra = Math.round(footNat * (spaceOf(s, 'footSpace') - 1));
+  const footY = y + Math.round(smallSize * 1.45) + Math.round(footExtra / 2);
+  const H = y + footNat + footExtra;
 
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#000'; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-  if (useLogo) x.drawImage(logoImg, Math.round((W - logoW) / 2), logoTop, logoW, logoH);
+  if (useLogo) x.drawImage(logoImg, Math.round((W - logoW) / 2), logoTop + hs, logoW, logoH);
   x.font = titleFont;
-  lines.forEach((l, i) => x.fillText(l, W / 2, titleTop + titleSize + i * lh - Math.round(titleSize * 0.18)));
+  lines.forEach((l, i) => x.fillText(l, W / 2, hs + titleTop + titleSize + i * lh - Math.round(titleSize * 0.18)));
   x.font = '700 ' + dateSize + 'px ' + sans;
-  x.fillText(eventDateText(s).toUpperCase(), W / 2, dateY);
+  x.fillText(eventDateText(s).toUpperCase(), W / 2, hs + dateY);
   for (let i = 0; i < n; i++) {
     const px = M + (i % cols) * (pw + G), py = photoTop + Math.floor(i / cols) * (ph + G);
     if (shots[i]) drawPhoto(x, shots[i], px, py, pw, ph, dither);
@@ -1499,14 +1516,16 @@ function renderColorStrip(shots, s, no) {
   const title = wrapText(s.eventName || 'Photo Booth', tFont, inner);
   let lw = 0, lh2 = 0;
   if (s.logoOnPrint === 'true' && logoImg) { lh2 = Math.round(170 * (Number(s.logoSize) || 100) / 100); lw = Math.round(lh2 * logoImg.naturalWidth / logoImg.naturalHeight); if (lw > inner) { lw = inner; lh2 = Math.round(lw * logoImg.naturalHeight / logoImg.naturalWidth); } }
-  const top = M + (lh2 ? lh2 + 30 : 0);
-  const head = top + title.length * tl + 70;
-  const H = head + rows * ph + (rows - 1) * G + 120;
+  const top0 = M + (lh2 ? lh2 + 30 : 0);
+  const head0 = top0 + title.length * tl + 70;
+  const hx = Math.round(head0 * (spaceOf(s, 'headSpace') - 1)), fx = Math.round(120 * (spaceOf(s, 'footSpace') - 1));
+  const top = top0 + Math.round(hx / 2), head = head0 + hx, logoY = M + Math.round(hx / 2);
+  const H = head + rows * ph + (rows - 1) * G + 120 + fx;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const x = cv.getContext('2d');
   const bg = s.bgColor || '#ece3d3', ink = s.textColor || '#141414';
   x.fillStyle = bg; x.fillRect(0, 0, W, H);                          // booth background colour
-  if (lh2) x.drawImage(logoImg, Math.round((W - lw) / 2), M, lw, lh2);
+  if (lh2) x.drawImage(logoImg, Math.round((W - lw) / 2), logoY, lw, lh2);
   x.fillStyle = ink; x.textAlign = 'center';
   x.font = tFont;
   title.forEach((l, i) => x.fillText(l, W / 2, top + Math.round(tl * 0.78) + i * tl));
@@ -1514,7 +1533,7 @@ function renderColorStrip(shots, s, no) {
   x.fillText(spaced(eventDateText(s).toUpperCase()), W / 2, top + title.length * tl + 30);
   x.imageSmoothingQuality = 'high';
   shots.forEach((c, i) => drawCover(x, c, M + (i % cols) * (pw + G), head + Math.floor(i / cols) * (ph + G), pw, ph));
-  const fy = head + rows * ph + (rows - 1) * G;
+  const fy = head + rows * ph + (rows - 1) * G + Math.round(fx / 2);
   x.fillStyle = ink; x.fillRect(M, fy + 44, inner, 2);
   x.font = '600 22px ' + sans;
   x.fillText(spaced((s.shopName || 'Receipt Photobooth').toUpperCase()), W / 2, fy + 90);
@@ -1526,7 +1545,7 @@ function spaced(t) { return String(t).split('').join(' '); }
 const BOOL = ['dither', 'mirror', 'autoPrint', 'saveToDrive', 'showQR', 'showLabel', 'showDate', 'showEventName', 'logoOnStart', 'logoOnPrint', 'designText', 'designOnPrint'];
 const TXT = ['shopName', 'eventName', 'eventDate', 'layout', 'tagline', 'footer', 'printer', 'paper', 'camera', 'countdown', 'qrSeconds', 'qrLink', 'folderUrl',
              'titleFont', 'titleSize', 'dateSize', 'startPos', 'textColor', 'bgColor', 'tapText', 'bgDim', 'logoSize', 'designMode', 'stripTextColor',
-             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap', 'photoBright', 'photoContrast'];
+             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap', 'photoBright', 'photoContrast', 'headSpace', 'footSpace'];
 let enteredPin = '';
 
 $('gear').onclick = () => {
@@ -1667,12 +1686,13 @@ $('gSave').onclick = async () => {
 /* ---------- Custom strip design ----------
    Fixed geometry (fractions of the width) so a design made on the template always lines up:
    header area → photo boxes → footer area. */
+function spaceOf(s, k) { const v = Number(s && s[k]); return v >= 50 && v <= 400 ? v / 100 : 1; }   // header / footer space multiplier
 function designGeometry(layout, W, s, img) {
   img = img || designImg;
   if (s && s.designFit === 'custom' && img) return customGeometry(layout, W, s, img);
   const n = STRIP_LAYOUTS[layout] || 4, grid = layout === 'grid4';
   const m = Math.round(W * 0.06), g = Math.round(W * 0.03), inner = W - 2 * m;
-  const head = Math.round(W * 0.32), foot = Math.round(W * 0.14);
+  const head = Math.round(W * 0.32 * spaceOf(s, 'headSpace')), foot = Math.round(W * 0.14 * spaceOf(s, 'footSpace'));
   const cols = grid ? 2 : 1, rows = grid ? 2 : n;
   const pw = grid ? Math.round((inner - g) / 2) : inner, ph = grid ? pw : Math.round(inner * 3 / 4);
   const slots = [];
@@ -1696,21 +1716,41 @@ function renderDesigned(shots, s, W, forPrint) {
     else drawCover(x, shots[i], b.x, b.y, b.w, b.h);
   });
   if (front && D) drawCover(x, D, 0, 0, W, G.H);
-  if (s.designText !== 'false') {
+  const useLogo = s.logoOnPrint === 'true' && logoImg, useText = s.designText !== 'false';
+  if (useText || useLogo) {
     const ink = forPrint ? '#000' : (s.stripTextColor || '#141414');
     const F = fontOf(s), sans = 'system-ui, -apple-system, Roboto, sans-serif';
     x.fillStyle = ink; x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-    // Event name: as big as fits in the header (two lines max)
-    let size = Math.round(W * 0.1 * (Number(s.titleSize) || 100) / 100), lines;
-    for (;;) { lines = wrapText(s.eventName || '', F.print + ' ' + size + 'px ' + F.css, W - 2 * G.m); if ((lines.length <= 2 && lines.length * size * 1.1 <= G.head * 0.62) || size < 12) break; size = Math.round(size * 0.92); }
-    const dSize = Math.round(W * 0.045 * (Number(s.dateSize) || 100) / 100), lSize = Math.round(W * 0.032);
-    const showLabel = s.showLabel !== 'false', block = (showLabel ? lSize * 1.8 : 0) + lines.length * size * 1.1 + dSize * 1.6;
-    let y = Math.max(G.m * 0.6, (G.head - block) / 2);
-    if (showLabel) { x.font = '700 ' + lSize + 'px ' + sans; x.fillText(spaced((s.shopName || '').toUpperCase()), W / 2, y + lSize); y += lSize * 1.8; }
-    x.font = F.print + ' ' + size + 'px ' + F.css;
-    lines.forEach(l => { y += size * 1.0; x.fillText(l, W / 2, y); y += size * 0.1; });
-    x.font = '700 ' + dSize + 'px ' + sans; y += dSize * 1.4;
-    x.fillText(eventDateText(s).toUpperCase(), W / 2, y);
+    const usable = G.head * 0.88, inner = W - 2 * G.m;
+    // Logo first (top of the header), sized by ⚙︎ Logo size
+    let logoH = 0, logoW = 0, gapL = 0;
+    if (useLogo) {
+      logoH = Math.round(usable * (useText ? 0.36 : 0.8) * (Number(s.logoSize) || 100) / 100);
+      logoH = Math.min(logoH, Math.round(usable * (useText ? 0.55 : 0.95)));
+      logoW = Math.round(logoH * logoImg.naturalWidth / logoImg.naturalHeight);
+      if (logoW > inner) { logoW = inner; logoH = Math.round(logoW * logoImg.naturalHeight / logoImg.naturalWidth); }
+      gapL = useText ? Math.round(W * 0.025) : 0;
+    }
+    let size = 0, lines = [], dSize = 0, lSize = 0, showLabel = false, tBlock = 0;
+    if (useText) {
+      const room = usable - logoH - gapL;
+      dSize = Math.round(W * 0.045 * (Number(s.dateSize) || 100) / 100); lSize = Math.round(W * 0.032);
+      showLabel = s.showLabel !== 'false';
+      const extra = (showLabel ? lSize * 1.8 : 0) + dSize * 1.6;
+      // Event name: as big as fits in the space left (two lines max)
+      size = Math.round(W * 0.1 * (Number(s.titleSize) || 100) / 100);
+      for (;;) { lines = wrapText(s.eventName || '', F.print + ' ' + size + 'px ' + F.css, inner); if ((lines.length <= 2 && lines.length * size * 1.1 + extra <= room) || size < 12) break; size = Math.round(size * 0.92); }
+      tBlock = extra + lines.length * size * 1.1;
+    }
+    let y = Math.max(G.m * 0.4, (G.head - (logoH + gapL + tBlock)) / 2);
+    if (useLogo) { x.drawImage(logoImg, Math.round((W - logoW) / 2), Math.round(y), logoW, logoH); y += logoH + gapL; }
+    if (useText) {
+      if (showLabel) { x.font = '700 ' + lSize + 'px ' + sans; x.fillText(spaced((s.shopName || '').toUpperCase()), W / 2, y + lSize); y += lSize * 1.8; }
+      x.font = F.print + ' ' + size + 'px ' + F.css;
+      lines.forEach(l => { y += size * 1.0; x.fillText(l, W / 2, y); y += size * 0.1; });
+      x.font = '700 ' + dSize + 'px ' + sans; y += dSize * 1.4;
+      x.fillText(eventDateText(s).toUpperCase(), W / 2, y);
+    }
   }
   if (forPrint) toPrintTones(cv, dither, adjOf(s));
   return cv;
@@ -1733,7 +1773,7 @@ function hasTransparency(c) {
 function downloadTemplate() {
   const layout = ($('s_layout') && $('s_layout').value) || (S && S.layout) || 'strip3';
   if (!(layout in STRIP_LAYOUTS)) { $('tplStatus').textContent = 'Choose a photo-strip or square layout first.'; return; }
-  const G = designGeometry(layout, 1200);
+  const G = designGeometry(layout, 1200, Object.assign({}, formSettings(), { designFit: 'template' }));
   const c = document.createElement('canvas'); c.width = G.W; c.height = G.H;
   const x = c.getContext('2d'), sans = 'system-ui, -apple-system, Roboto, sans-serif';
   x.fillStyle = '#f3efe6'; x.fillRect(0, 0, G.W, G.H);
@@ -1815,26 +1855,26 @@ function placeholderShots(n, square) {
   }
   return out;
 }
+function previewShots(n, square) {
+  const src = lastShotForPreview || samplePhoto();
+  return Array.from({ length: n }, () => src);
+}
 function drawDesignPreview() {
   const o = formSettings();
   $('fitBox').hidden = o.designFit !== 'custom';
-  const strip = o.layout in STRIP_LAYOUTS, ph = placeholderShots(STRIP_LAYOUTS[o.layout] || 4, o.layout === 'grid4');
-  const show = !!designImg && strip;
-  $('designPreviewBox').hidden = !show;
-  if (show) {
-    const cv = renderDesigned(ph, o, 600, false);
-    const c = $('designPreview'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0);
-  }
-  const pshow = !!printDesignImg && strip;
-  $('pdesignPreviewBox').hidden = !pshow;
-  if (pshow) {
-    const keep = PRINT_ADJ;
-    const cv = renderDesigned(ph, o, receiptWidth(o), true); PRINT_ADJ = keep;
-    const c = $('pdesignPreview'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0);
-  }
+  const strip = o.layout in STRIP_LAYOUTS;
+  $('designPreviewBox').hidden = $('pdesignPreviewBox').hidden = !strip;
+  if (!strip) return;
+  const shots = previewShots(STRIP_LAYOUTS[o.layout] || 4, o.layout === 'grid4');
+  const put = (id, cv) => { const c = $(id); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); };
+  const keep = PRINT_ADJ;
+  try {
+    put('designPreview', renderColorStrip(shots, o, 1));       // exactly what guests download
+    put('pdesignPreview', renderReceipt(shots, o, 1));         // exactly what goes to the printer
+  } finally { PRINT_ADJ = keep; }
 }
 function refreshPreviews() { try { drawTapPreview(); } catch (e) {} try { drawDesignPreview(); } catch (e) {} try { drawPrintPreview(); } catch (e) {} }
-['s_photoBright', 's_photoContrast', 's_printer', 's_dither', 's_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
+['s_photoBright', 's_photoContrast', 's_headSpace', 's_footSpace', 's_logoOnPrint', 's_logoSize', 's_dateSize', 's_paper', 's_printer', 's_dither', 's_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
  's_titleFont', 's_titleSize', 's_textColor', 's_bgColor', 's_bgDim', 's_eventDate',
  's_designFit', 's_dTop', 's_dSide', 's_dGap', 's_designMode', 's_designText', 's_stripTextColor', 's_layout']
   .forEach(id => { const el = $(id); if (el) { el.addEventListener('input', refreshPreviews); el.addEventListener('change', refreshPreviews); } });
@@ -1856,8 +1896,17 @@ function stPreviewSource() {
   PRINT_ADJ = { b: 0, c: 0 }; drawPhoto(x, samplePhoto(), 0, 6, 384, 288, false);
   return c;
 }
+// Extra blank paper above / below the strip (203 dpi ≈ 8 dots per mm)
+function stPadMm() { return { t: Number($('stPadTop') ? $('stPadTop').value : 0) || 0, b: Number($('stPadBot') ? $('stPadBot').value : 0) || 0 }; }
+function stPad(cv) {
+  const p = stPadMm(); if (!p.t && !p.b) return cv;
+  const t = Math.round(p.t * 8), b = Math.round(p.b * 8);
+  const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height + t + b;
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, 0, t);
+  return c;
+}
 function stRenderPreview() {
-  const src = stPreviewSource(), w = src.width, h = src.height;
+  const src = stPad(stPreviewSource()), w = src.width, h = src.height;
   const g = printBits(src, stAdj(), stDots());
   const c = $('stPreview'); c.width = w; c.height = h;
   const x = c.getContext('2d'), im = x.createImageData(w, h);
@@ -1866,19 +1915,23 @@ function stRenderPreview() {
 }
 function stAdjSummary() {
   $('stBrightVal').textContent = $('stBright').value; $('stContrastVal').textContent = $('stContrast').value; $('stSmoothVal').textContent = $('stSmooth').value;
-  $('stAdjSum').textContent = 'Brightness ' + $('stBright').value + ' · Contrast ' + $('stContrast').value + ' · Smoothness ' + $('stSmooth').value;
+  $('stPadTopVal').textContent = $('stPadTop').value; $('stPadBotVal').textContent = $('stPadBot').value;
+  const pm = stPadMm();
+  $('stAdjSum').textContent = 'Brightness ' + $('stBright').value + ' · Contrast ' + $('stContrast').value + ' · Smoothness ' + $('stSmooth').value + (pm.t || pm.b ? ' · Space ' + pm.t + ' / ' + pm.b + ' mm' : '');
 }
 $('stAdjDone') && ($('stAdjDone').onclick = () => { $('stAdjBox').open = false; $('stAdjBox').scrollIntoView({ block: 'nearest' }); });
 $('stAdjBox') && $('stAdjBox').addEventListener('toggle', () => { if ($('stAdjBox').open) stRenderPreview(); });
 function stAdjChanged() {
   stAdjSummary();
-  try { localStorage.setItem('stationBright', $('stBright').value); localStorage.setItem('stationContrast', $('stContrast').value); localStorage.setItem('stationSmooth', $('stSmooth').value); } catch (e) {}
+  try { localStorage.setItem('stationBright', $('stBright').value); localStorage.setItem('stationContrast', $('stContrast').value); localStorage.setItem('stationSmooth', $('stSmooth').value); localStorage.setItem('stationPadTop', $('stPadTop').value); localStorage.setItem('stationPadBot', $('stPadBot').value); } catch (e) {}
   clearTimeout(stPrevTimer); stPrevTimer = setTimeout(stRenderPreview, 60);
 }
 $('stBright') && $('stBright').addEventListener('input', stAdjChanged);
 $('stContrast') && $('stContrast').addEventListener('input', stAdjChanged);
 $('stSmooth') && $('stSmooth').addEventListener('input', stAdjChanged);
-$('stAdjReset') && ($('stAdjReset').onclick = () => { $('stBright').value = 50; $('stContrast').value = 50; $('stSmooth').value = 0; stAdjChanged(); });
+$('stPadTop') && $('stPadTop').addEventListener('input', stAdjChanged);
+$('stPadBot') && $('stPadBot').addEventListener('input', stAdjChanged);
+$('stAdjReset') && ($('stAdjReset').onclick = () => { $('stBright').value = 50; $('stContrast').value = 50; $('stSmooth').value = 0; $('stPadTop').value = 0; $('stPadBot').value = 0; stAdjChanged(); });
 function stDots() { return $('stDots') ? $('stDots').value : 'fine'; }
 $('stDots') && $('stDots').addEventListener('change', () => { try { localStorage.setItem('stationDots', stDots()); } catch (e) {} stRenderPreview(); });
 let stLastCanvas = null;
@@ -1911,6 +1964,8 @@ async function stationInit() {
     const b = localStorage.getItem('stationBright'), c = localStorage.getItem('stationContrast');
     if (b !== null) $('stBright').value = b; if (c !== null) $('stContrast').value = c;
     const m = localStorage.getItem('stationSmooth'); if (m !== null) $('stSmooth').value = m;
+    const pt = localStorage.getItem('stationPadTop'), pb = localStorage.getItem('stationPadBot');
+    if (pt !== null) $('stPadTop').value = pt; if (pb !== null) $('stPadBot').value = pb;
   } catch (e) {}
   stAdjSummary();
   try { await stLoadSavedStrip(); } catch (e) {}
@@ -2039,7 +2094,7 @@ async function stPrepare(job) {
     stLastCanvas = c;
     try { localStorage.setItem('stationLastStrip', data); } catch (e) {}
     stRenderPreview();                                   // preview now shows the newest strip
-    return escposFromCanvas(c, 1, stAdj(), stDots());
+    return escposFromCanvas(stPad(c), 1, stAdj(), stDots());
   } catch (e) { return null; }
 }
 $('stTest').onclick = async () => {
@@ -2051,7 +2106,7 @@ $('stTest').onclick = async () => {
   const bx = big.getContext('2d'); bx.fillStyle = '#fff'; bx.fillRect(0, 0, 384, big.height); bx.drawImage(c, 0, 0);
   PRINT_ADJ = adjOf(S); drawPhoto(bx, samplePhoto(), 0, 160, 384, 288, false);       // sample photo with the current brightness
   c.height = big.height; x.drawImage(big, 0, 0);
-  stSendBytes(escposFromCanvas(c, 1, stAdj(), stDots()), 'Test');
+  stSendBytes(escposFromCanvas(stPad(c), 1, stAdj(), stDots()), 'Test');
 };
 async function stSendBytes(bytes, what) {
   if (stVia() === 'usb') {
@@ -2072,7 +2127,7 @@ async function stLoadSavedStrip() {
 $('stReprint').onclick = async () => {
   const c = await stLoadSavedStrip();
   if (!c) { stSay('No strip printed on this phone yet — take a photo on the iPad first.', 'bad'); return; }
-  stSendBytes(escposFromCanvas(c, 1, stAdj(), stDots()), 'Reprint');
+  stSendBytes(escposFromCanvas(stPad(c), 1, stAdj(), stDots()), 'Reprint');
 };
 navigator.usb && navigator.usb.addEventListener('disconnect', e => { if (stDev && e.device === stDev) { stDev = null; stSay('Printer unplugged — plug it back in and tap Start', 'bad'); $('stStart').hidden = false; stRunning = false; } });
 
