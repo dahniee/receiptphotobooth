@@ -238,7 +238,7 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v44</small></h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v45</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
@@ -333,7 +333,7 @@
 <!-- SETTINGS -->
 <div id="settings">
   <div class="card">
-    <h2>Booth settings <small style="font-size:12px;opacity:.5">v44</small></h2>
+    <h2>Booth settings <small style="font-size:12px;opacity:.5">v45</small></h2>
     <div id="pinGate" class="row" style="display:none">
       <label for="pinIn">PIN</label>
       <input type="password" id="pinIn" inputmode="numeric">
@@ -399,6 +399,8 @@
       <div class="grid2">
         <div class="row"><label for="s_headSpace">Space at the top (logo &amp; event name)</label>
           <select id="s_headSpace"><option value="100">Normal</option><option value="130">More</option><option value="160">Much more</option><option value="200">Extra</option><option value="250">Maximum</option></select></div>
+        <div class="row"><label for="s_sideSpace">Space at the sides (own designs) — less = bigger photos</label>
+          <select id="s_sideSpace"><option value="6">Normal</option><option value="3">Small</option><option value="1.5">Very small (same as the plain strip)</option><option value="0">None — photos edge to edge</option></select></div>
         <div class="row"><label for="s_footSpace">Space at the bottom</label>
           <select id="s_footSpace"><option value="100">Normal</option><option value="130">More</option><option value="160">Much more</option><option value="200">Extra</option><option value="250">Maximum</option></select></div>
       </div>
@@ -1545,7 +1547,7 @@ function spaced(t) { return String(t).split('').join(' '); }
 const BOOL = ['dither', 'mirror', 'autoPrint', 'saveToDrive', 'showQR', 'showLabel', 'showDate', 'showEventName', 'logoOnStart', 'logoOnPrint', 'designText', 'designOnPrint'];
 const TXT = ['shopName', 'eventName', 'eventDate', 'layout', 'tagline', 'footer', 'printer', 'paper', 'camera', 'countdown', 'qrSeconds', 'qrLink', 'folderUrl',
              'titleFont', 'titleSize', 'dateSize', 'startPos', 'textColor', 'bgColor', 'tapText', 'bgDim', 'logoSize', 'designMode', 'stripTextColor',
-             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap', 'photoBright', 'photoContrast', 'headSpace', 'footSpace'];
+             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap', 'photoBright', 'photoContrast', 'headSpace', 'footSpace', 'sideSpace'];
 let enteredPin = '';
 
 $('gear').onclick = () => {
@@ -1691,7 +1693,8 @@ function designGeometry(layout, W, s, img) {
   img = img || designImg;
   if (s && s.designFit === 'custom' && img) return customGeometry(layout, W, s, img);
   const n = STRIP_LAYOUTS[layout] || 4, grid = layout === 'grid4';
-  const m = Math.round(W * 0.06), g = Math.round(W * 0.03), inner = W - 2 * m;
+  const side = s && s.sideSpace !== undefined && s.sideSpace !== '' && !isNaN(Number(s.sideSpace)) ? Number(s.sideSpace) : 6;   // ⚙︎ space at the sides (% of width)
+  const m = Math.round(W * side / 100), g = Math.round(W * 0.03), inner = W - 2 * m;
   const head = Math.round(W * 0.32 * spaceOf(s, 'headSpace')), foot = Math.round(W * 0.14 * spaceOf(s, 'footSpace'));
   const cols = grid ? 2 : 1, rows = grid ? 2 : n;
   const pw = grid ? Math.round((inner - g) / 2) : inner, ph = grid ? pw : Math.round(inner * 3 / 4);
@@ -1874,7 +1877,7 @@ function drawDesignPreview() {
   } finally { PRINT_ADJ = keep; }
 }
 function refreshPreviews() { try { drawTapPreview(); } catch (e) {} try { drawDesignPreview(); } catch (e) {} try { drawPrintPreview(); } catch (e) {} }
-['s_photoBright', 's_photoContrast', 's_headSpace', 's_footSpace', 's_logoOnPrint', 's_logoSize', 's_dateSize', 's_paper', 's_printer', 's_dither', 's_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
+['s_photoBright', 's_photoContrast', 's_headSpace', 's_footSpace', 's_sideSpace', 's_logoOnPrint', 's_logoSize', 's_dateSize', 's_paper', 's_printer', 's_dither', 's_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
  's_titleFont', 's_titleSize', 's_textColor', 's_bgColor', 's_bgDim', 's_eventDate',
  's_designFit', 's_dTop', 's_dSide', 's_dGap', 's_designMode', 's_designText', 's_stripTextColor', 's_layout']
   .forEach(id => { const el = $(id); if (el) { el.addEventListener('input', refreshPreviews); el.addEventListener('change', refreshPreviews); } });
