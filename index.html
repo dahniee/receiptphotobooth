@@ -238,7 +238,7 @@
 <!-- PRINT STATION (phone next to the receipt printer: ?station=1) -->
 <div id="station" class="screen">
   <div class="stWrap">
-    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v45</small></h1>
+    <h1 class="stTitle">Print station <small style="font-size:12px;opacity:.5">v46</small></h1>
     <div id="stState" class="stState">Not started</div>
     <div class="row"><label for="stVia">Printer connection</label>
       <select id="stVia"><option value="usb">USB cable (fully automatic)</option><option value="rawbt">Bluetooth via RawBT (tap to print)</option></select></div>
@@ -333,7 +333,7 @@
 <!-- SETTINGS -->
 <div id="settings">
   <div class="card">
-    <h2>Booth settings <small style="font-size:12px;opacity:.5">v45</small></h2>
+    <h2>Booth settings <small style="font-size:12px;opacity:.5">v46</small></h2>
     <div id="pinGate" class="row" style="display:none">
       <label for="pinIn">PIN</label>
       <input type="password" id="pinIn" inputmode="numeric">
@@ -399,7 +399,9 @@
       <div class="grid2">
         <div class="row"><label for="s_headSpace">Space at the top (logo &amp; event name)</label>
           <select id="s_headSpace"><option value="100">Normal</option><option value="130">More</option><option value="160">Much more</option><option value="200">Extra</option><option value="250">Maximum</option></select></div>
-        <div class="row"><label for="s_sideSpace">Space at the sides (own designs) — less = bigger photos</label>
+        <div class="row"><label for="s_sideSpaceColor">Space at the sides — digital copy (own designs)</label>
+          <select id="s_sideSpaceColor"><option value="6">Normal</option><option value="3">Small</option><option value="1.5">Very small</option><option value="0">None — photos edge to edge</option></select></div>
+        <div class="row"><label for="s_sideSpace">Space at the sides — printed receipt (own designs)</label>
           <select id="s_sideSpace"><option value="6">Normal</option><option value="3">Small</option><option value="1.5">Very small (same as the plain strip)</option><option value="0">None — photos edge to edge</option></select></div>
         <div class="row"><label for="s_footSpace">Space at the bottom</label>
           <select id="s_footSpace"><option value="100">Normal</option><option value="130">More</option><option value="160">Much more</option><option value="200">Extra</option><option value="250">Maximum</option></select></div>
@@ -412,7 +414,7 @@
       <h3>Photo strip design</h3>
       <p class="assetStatus" style="margin:0 0 10px">Make your own strip design (e.g. in Canva) on the template, then upload it. Works with the photo-strip and square layouts.</p>
       <div class="row"><label>Template for the current layout</label>
-        <div class="assetRow"><button type="button" id="tplBtn">Download template</button><span id="tplStatus" class="assetStatus"></span></div></div>
+        <div class="assetRow"><button type="button" id="tplBtn">Template — digital copy</button><button type="button" id="tplBtnPrint">Template — receipt</button><span id="tplStatus" class="assetStatus"></span></div></div>
       <div class="row"><label>Design for the colour / digital copy (QR download) — PNG or JPG</label>
         <div class="assetRow"><img id="designThumb" alt="" hidden><button type="button" id="designPick">Upload design</button><button type="button" id="designRemove" hidden>Remove</button><span id="designStatus" class="assetStatus"></span></div></div>
       <div class="row"><label>Design for the printed receipt (optional) — black &amp; white works best</label>
@@ -1547,7 +1549,7 @@ function spaced(t) { return String(t).split('').join(' '); }
 const BOOL = ['dither', 'mirror', 'autoPrint', 'saveToDrive', 'showQR', 'showLabel', 'showDate', 'showEventName', 'logoOnStart', 'logoOnPrint', 'designText', 'designOnPrint'];
 const TXT = ['shopName', 'eventName', 'eventDate', 'layout', 'tagline', 'footer', 'printer', 'paper', 'camera', 'countdown', 'qrSeconds', 'qrLink', 'folderUrl',
              'titleFont', 'titleSize', 'dateSize', 'startPos', 'textColor', 'bgColor', 'tapText', 'bgDim', 'logoSize', 'designMode', 'stripTextColor',
-             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap', 'photoBright', 'photoContrast', 'headSpace', 'footSpace', 'sideSpace'];
+             'tapPlace', 'tapSize', 'tapColor', 'tapX', 'tapY', 'designFit', 'dTop', 'dSide', 'dGap', 'photoBright', 'photoContrast', 'headSpace', 'footSpace', 'sideSpace', 'sideSpaceColor'];
 let enteredPin = '';
 
 $('gear').onclick = () => {
@@ -1610,7 +1612,8 @@ $('designPick').onclick = () => { assetKind = 'designImage'; $('assetIn').click(
 $('designRemove').onclick = () => removeAssetNow('designImage');
 $('pdesignPick').onclick = () => { assetKind = 'printDesignImage'; $('assetIn').click(); };
 $('pdesignRemove').onclick = () => removeAssetNow('printDesignImage');
-$('tplBtn').onclick = downloadTemplate;
+$('tplBtn').onclick = () => downloadTemplate(false);
+$('tplBtnPrint').onclick = () => downloadTemplate(true);
 const ASSET_STATUS = { bgImage: 'bgStatus', screenBgImage: 'sbgStatus', logoImage: 'logoStatus', designImage: 'designStatus', printDesignImage: 'pdesignStatus' };
 $('assetIn').onchange = async (e) => {
   const f = e.target.files && e.target.files[0]; e.target.value = '';
@@ -1689,11 +1692,16 @@ $('gSave').onclick = async () => {
    Fixed geometry (fractions of the width) so a design made on the template always lines up:
    header area → photo boxes → footer area. */
 function spaceOf(s, k) { const v = Number(s && s[k]); return v >= 50 && v <= 400 ? v / 100 : 1; }   // header / footer space multiplier
-function designGeometry(layout, W, s, img) {
+// Side space (% of width): printed receipt uses sideSpace, digital copy uses sideSpaceColor
+function sideOf(s, forPrint) {
+  const v = s && s[forPrint ? 'sideSpace' : 'sideSpaceColor'];
+  return v !== undefined && v !== '' && !isNaN(Number(v)) ? Number(v) : 6;
+}
+function designGeometry(layout, W, s, img, forPrint) {
   img = img || designImg;
   if (s && s.designFit === 'custom' && img) return customGeometry(layout, W, s, img);
   const n = STRIP_LAYOUTS[layout] || 4, grid = layout === 'grid4';
-  const side = s && s.sideSpace !== undefined && s.sideSpace !== '' && !isNaN(Number(s.sideSpace)) ? Number(s.sideSpace) : 6;   // ⚙︎ space at the sides (% of width)
+  const side = sideOf(s, forPrint);                     // ⚙︎ space at the sides (% of width)
   const m = Math.round(W * side / 100), g = Math.round(W * 0.03), inner = W - 2 * m;
   const head = Math.round(W * 0.32 * spaceOf(s, 'headSpace')), foot = Math.round(W * 0.14 * spaceOf(s, 'footSpace'));
   const cols = grid ? 2 : 1, rows = grid ? 2 : n;
@@ -1706,7 +1714,8 @@ function designGeometry(layout, W, s, img) {
 function renderDesigned(shots, s, W, forPrint) {
   // Receipt uses its own design when one is uploaded; otherwise the colour design (in black & white)
   const D = forPrint && printDesignImg ? printDesignImg : designImg;
-  const G = designGeometry(s.layout, W, s, D);
+  // Geometry follows the design being used: receipt design → receipt sides; colour design (also when printed in B&W) → digital-copy sides
+  const G = designGeometry(s.layout, W, s, D, forPrint && !!printDesignImg);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = G.H;
   const x = cv.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, W, G.H);
@@ -1773,10 +1782,10 @@ function hasTransparency(c) {
   return false;
 }
 // Template guide (1200 px wide) showing exactly where the photos go for the chosen layout
-function downloadTemplate() {
+function downloadTemplate(forPrint) {
   const layout = ($('s_layout') && $('s_layout').value) || (S && S.layout) || 'strip3';
   if (!(layout in STRIP_LAYOUTS)) { $('tplStatus').textContent = 'Choose a photo-strip or square layout first.'; return; }
-  const G = designGeometry(layout, 1200, Object.assign({}, formSettings(), { designFit: 'template' }));
+  const G = designGeometry(layout, 1200, Object.assign({}, formSettings(), { designFit: 'template' }), null, !!forPrint);
   const c = document.createElement('canvas'); c.width = G.W; c.height = G.H;
   const x = c.getContext('2d'), sans = 'system-ui, -apple-system, Roboto, sans-serif';
   x.fillStyle = '#f3efe6'; x.fillRect(0, 0, G.W, G.H);
@@ -1793,9 +1802,9 @@ function downloadTemplate() {
   });
   x.fillStyle = '#8a8070'; x.font = '22px ' + sans;
   x.fillText('Canvas ' + G.W + ' × ' + G.H + ' px. "On top" designs: make the grey photo boxes transparent and export PNG.', G.W / 2, G.H - 14);
-  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'photobooth-template-' + layout + '.png';
+  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'photobooth-template-' + layout + (forPrint ? '-receipt' : '-digital') + '.png';
   document.body.appendChild(a); a.click(); a.remove();
-  $('tplStatus').textContent = G.W + ' × ' + G.H + ' px — downloaded';
+  $('tplStatus').textContent = (forPrint ? 'Receipt' : 'Digital copy') + ' template ' + G.W + ' × ' + G.H + ' px — downloaded';
 }
 
 // Photos placed to fit the uploaded design: the strip takes the design's own shape; sliders set where the photos sit
@@ -1877,7 +1886,7 @@ function drawDesignPreview() {
   } finally { PRINT_ADJ = keep; }
 }
 function refreshPreviews() { try { drawTapPreview(); } catch (e) {} try { drawDesignPreview(); } catch (e) {} try { drawPrintPreview(); } catch (e) {} }
-['s_photoBright', 's_photoContrast', 's_headSpace', 's_footSpace', 's_sideSpace', 's_logoOnPrint', 's_logoSize', 's_dateSize', 's_paper', 's_printer', 's_dither', 's_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
+['s_photoBright', 's_photoContrast', 's_headSpace', 's_footSpace', 's_sideSpace', 's_sideSpaceColor', 's_logoOnPrint', 's_logoSize', 's_dateSize', 's_paper', 's_printer', 's_dither', 's_tapPlace', 's_tapSize', 's_tapColor', 's_tapX', 's_tapY', 's_tapText', 's_showLabel', 's_showDate', 's_showEventName', 's_eventName', 's_shopName',
  's_titleFont', 's_titleSize', 's_textColor', 's_bgColor', 's_bgDim', 's_eventDate',
  's_designFit', 's_dTop', 's_dSide', 's_dGap', 's_designMode', 's_designText', 's_stripTextColor', 's_layout']
   .forEach(id => { const el = $(id); if (el) { el.addEventListener('input', refreshPreviews); el.addEventListener('change', refreshPreviews); } });
